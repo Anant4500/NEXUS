@@ -1,171 +1,157 @@
-# NEXUS: Plan to Get the App Working Locally
+# NEXUS: Implementation Plan
 
-**Written:** 25 December 2026
-**Goal:** NEXUS runs fully on this PC with one command, needs no Supabase or other online account, and its main features work from login to report.
-**Based on:** [Project_Architecture_Blueprint.md](Project_Architecture_Blueprint.md) section 18, plus checks run on this PC for this plan.
+**Updated:** 25 December 2026
+**Way of working:** one step at a time. Each step is finished, checked, saved and shown before the next one starts.
 
 ---
 
-## 1. Why the app does not work today
+## 1. What the app must do
 
-| # | Problem | How it was confirmed |
+NEXUS is a shared workspace for criminal investigations.
+
+1. An investigator **opens a case** and **adds the other investigators** working on it.
+2. **Everyone on the team uploads evidence** to the same case: call lists, phone number lists, bank transactions, tower data, FIRs, statements and reports.
+3. NEXUS **reads the files** and finds people, phones, vehicles, accounts, places and the links between them.
+4. The **team reviews** what was found. Only accepted items become part of the case.
+5. NEXUS **builds the graph** and finds connections, key people, contradictions, timelines and gaps.
+6. The team **produces the investigation report**.
+
+### Where the app stands against that
+
+| Step | Today | Fixed in |
 |---|---|---|
-| 1 | **The Supabase project no longer exists.** Login, the database and file storage all depend on it. | Its web address does not resolve, and the database server reports the project is not found |
-| 2 | **The whole Investigations area fails.** `VITE_USE_MOCK_API=false` makes it call endpoints the backend never had. The network analysis screens sit inside it, so they are unreachable too. | `/api/investigations`, `/api/activity` and `/api/notifications` return 404 |
-| 3 | **Search always crashes.** It reads three fields that do not exist: `Evidence.is_verified`, `GraphFinding.stale` and `Location.address`. | Reproduced; `api/v1/search.py` lines 168, 249 and 286 |
-| 4 | **"Run analysis" fails on every demo case that has data.** | Reproduced (blueprint issue 6) |
-| 5 | **There is no Windows start command.** `start.sh` expects a Linux-style Python environment. | Code reading |
+| Sign in and open the app | **Broken.** The Supabase project no longer exists | Steps 2 and 3 |
+| Several investigators on one case | **Missing.** An investigator sees only cases they created | Step 4 |
+| Upload evidence | Works for PDF, text, CSV and images. Excel is refused | Step 5 |
+| Read call and phone lists | **Mostly fails** (see below) | Step 5 |
+| Review what was found | Works, but large call lists create far too many items | Step 5 |
+| Graph | Works from accepted data | Step 5 improves its input |
+| Run analysis | **Fails** on cases that are not in exactly the expected state | Step 6 |
+| Search | **Crashes every time** | Step 6 |
+| Investigation report | On screen only. There is no file to download or print | Step 7 |
 
-**What already works:** the frontend builds, and all required Python and Node packages are installed.
+### How call and phone lists are read today
 
-**Data:** nothing can be recovered from Supabase. The local database files contain only synthetic demo data, which the app recreates by itself.
+Tested by running sample files through the current reader:
+
+| File | Result |
+|---|---|
+| Headers `caller, callee`, numbers starting with 9 | Works |
+| Same file, numbers starting with 7 or 8 | Phones found, **no calls linked** |
+| Numbers written as `+91 98220 44117` | Phones found, **no calls linked** |
+| Headers `A Party, B Party` | **Nothing found** |
+| Headers `Calling Number, Called Number` | **Nothing found** |
+| Phone list with `Name, Phone Number` | Names found, **phones ignored** |
+| Phone list with `Subscriber Name, Mobile No` | **Nothing found** |
+| 500 calls between 9 phones | **1,500 items to review by hand** instead of about 30 |
 
 ---
 
 ## 2. What replaces Supabase
 
-| Supabase provided | Replacement | Why |
-|---|---|---|
-| PostgreSQL database | **SQLite**, one file at `backend/nexus.db` | Nothing to install or run. PostgreSQL is not installed on this PC. Setting `DATABASE_URL` still allows PostgreSQL later |
-| Login | **Built-in email and password login** in the FastAPI backend | Works offline. `bcrypt` and `PyJWT` are already installed |
-| File storage | **A local folder**, `backend/storage/` | The code already supports it; it only needs switching on |
-
-**This was tested, not assumed.** SQLite caused real failures in the earlier report. A prototype with two small fixes (consistent UTC dates, and foreign keys switched on) was run against the existing tests:
-
-| Test group | Before | With the fixes |
-|---|---|---|
-| Documents | 24 of 26 passed | 26 of 26 |
-| Case workflow (stage 6) | 2 of 3 | 3 of 3 |
-| Entity matching | 6 of 7 | 7 of 7 |
-| Full lifecycle (stage 7) | 1 of 3 | 2 of 3; the last failure is the document-access bug fixed in phase 4 |
-| Production foundation | Never finished | Finishes, 20 passed. Three failures need the OCR program; the other two are to be checked in phase 6 |
-
----
-
-## 3. Decisions made in this plan
-
-Change any of these before work starts.
-
-| Topic | Choice |
+| Supabase provided | Replacement |
 |---|---|
-| First account | The first person to sign up on a new installation becomes **ADMIN** |
-| Later sign-ups | Become **INVESTIGATOR**, who see only their own cases and the demo cases |
-| Changing roles | A small **Users** page for admins |
-| Forgotten password | A command on this PC, because there is no email service |
-| Who can reach the app | Only this PC. Today the development server is open to the local network |
-| Investigations area | Runs on its built-in sample data with a clear **Sample data** label. Real work happens under **Cases** |
-| Old Supabase settings | Copied to `backend/.env.supabase.local`, which Git ignores, then removed from the active settings |
-| Existing uncommitted changes | Saved as the first commit on a new branch, `local-first`, so nothing is lost and `main` stays untouched |
+| Database | **SQLite**, one file on this PC. PostgreSQL remains possible later |
+| Login | **Built-in email and password login** |
+| File storage | **A folder on this PC** |
+
+SQLite was tested on a separate copy. With two small fixes, all document upload and case workflow tests passed.
 
 ---
 
-## 4. The work
+## 3. The steps
 
-### Phase 1: Local database and files
+### Step 1: Save the current work ✅ Done
 
-1. Create the `local-first` branch and commit the current state.
-2. Add a UTC date type and use it for all 40 date columns. Turn on foreign keys, write-ahead logging and a lock timeout for SQLite.
-3. Make `backend/nexus.db` the default database, with a path that does not depend on the folder the app starts from.
-4. Add migration `0005`: restore a password hash column on `user`, add a session version, and remove `supabase_id`.
-5. Make migration `0004` skip databases without Supabase's special roles, where it would otherwise fail.
-6. Switch storage to the local folder and remove the Supabase-specific settings. The general S3 option stays.
+Your uncommitted changes are saved on a new branch, `local-first`. `main` is unchanged.
 
-*Main files: `core/database.py`, `core/config.py`, `core/storage.py`, `models/models.py`, `alembic/versions/`*
+### Step 2: Local database and file storage
 
-**Done when:** the backend starts with no internet connection and creates and fills its own database.
+- Make SQLite the default database and fix its date and foreign-key handling.
+- Store uploaded files in a local folder.
+- Copy the old Supabase settings to `backend/.env.supabase.local`, which Git ignores, then remove them from the active settings.
 
-### Phase 2: Built-in login
+**You will see:** the backend starts with no internet and creates its own database with the demo cases.
 
-1. Add `security/passwords.py` and `security/tokens.py`. Passwords are hashed with bcrypt. Tokens last 12 hours and are signed with a random secret generated on first run and kept out of Git.
-2. Add sign up, log in, log out, change password and "is this a new installation?" endpoints.
-3. Limit repeated failed logins, and give the same error for a wrong email and a wrong password.
-4. Remove automatic account creation and email matching. **This closes blueprint issues 3 and 4.**
-5. Use one identity check for both APIs instead of two copies.
-6. Add the password reset command.
-7. Delete `security/supabase_auth.py`.
+### Step 3: Login and one-click start
 
-**Done when:** an account can be created and used, a wrong password is refused, and logging out ends the session.
+- Email and password accounts: sign up, log in, log out, change password.
+- The first account on a new installation becomes the admin.
+- Remove Supabase from the login pages and the code.
+- Add `start.bat`, which starts everything and opens the browser.
 
-### Phase 3: Frontend login and one-command start
+**You will see:** double-click `start.bat`, create your account, and use the app.
 
-1. Replace `src/lib/supabase.js` with a small local session module, and update the three API clients.
-2. Rewrite `authService.js`, then update the login and sign-up pages. Show form errors on the page and a first-run message.
-3. Remove the `@supabase/supabase-js` package, `test_login.js` and `test_signup.js`.
-4. Add **`start.bat`** for Windows. It sets up what is missing, starts both parts and opens the browser. Update `start.sh` to match.
-5. Limit the development server to this PC.
+### Step 4: Case teams
 
-**Done when:** double-clicking `start.bat` opens the app and you can sign up and reach the dashboard. **This is the first point at which the app is usable.**
+- Each case has a **lead** and **team members**. The lead adds or removes investigators from a Team tab.
+- Everyone on the team can upload, review, analyse and report. Only the lead, a supervisor or an admin can change the team or close the case.
+- The case shows who uploaded each file and who accepted or rejected each item.
+- If two people review the same item at once, the second is told it is already decided.
+- People outside the team cannot see the case, its files, its search results or its links. This includes fixing the security bugs from the blueprint report.
+- Admins get a Users page for roles.
 
-### Phase 4: Access control
+**You will see:** two accounts working on one case, and a third account that cannot see it.
 
-1. Add one `require_document_access` check and use it on every document route, including delete. *(Issue 1)*
-2. Hide findings that involve cases the viewer cannot open. Apply the same rule to search and the copilot. *(Issue 2)*
-3. Make analysts read-only on both APIs. *(Issue 5)*
-4. Add the admin Users page and role endpoints. The last admin cannot be removed.
+### Step 5: Evidence files
 
-**Done when:** a second investigator gets "not found" on every route for someone else's case, checked by an automated test over all routes.
+- **Call lists:** recognise common headers (A Party, Calling Number, Caller and others), all Indian mobile numbers, and formats with `+91` or spaces.
+- **Phone lists:** connect each number to its owner's name.
+- **Bank transactions and tower data:** link accounts, and link phones to places and times.
+- **Excel files** (`.xlsx`) as well as CSV.
+- **Group repeated calls:** one link per pair of phones with the number of calls, first and last call, and total duration, instead of one item per row. Every original row stays available as evidence.
+- Add calls to the case timeline.
+- If a file's columns are not recognised, show them and let the user choose what each one means.
+- Raise the limit of 2,000 rows per file, which is too small for call records.
 
-### Phase 5: Broken features
+**You will see:** all eight sample files above read correctly.
 
-1. **Case workflow:** allow analysis whenever confirmed data exists, allow new processing after a completed analysis, and handle "everything rejected". Give demo cases the correct starting state. *(Issue 6)*
-2. **Search:** use fields that exist, and add tests, since there are none today.
-3. **Investigations area:** turn on sample data, add the label, and confirm that every network analysis screen opens.
-4. **Built version:** serve `/cna-api` from the backend, and allow map tiles in the security header. *(Issues 7 and 8)*
-5. **Demo data:** add a setting to turn it off. *(Issue 10)*
+### Step 6: Case workflow and search
 
-**Done when:** every menu item opens without an error, in both development and built mode.
+- Run analysis whenever the case has accepted data, including on the demo cases.
+- Allow new uploads and processing after an analysis, and handle a case where everything was rejected.
+- Repair search across people, phones, documents and cases.
 
-### Phase 6: Tests and full check
+**You will see:** upload, review, graph and analysis working from start to finish without errors.
 
-1. Move the test accounts to the new login, and make tests always use a temporary database, never the real one.
-2. Repair the 14 tests that are themselves broken, and the ones that only pass in a certain order.
-3. Run the full suite and the frontend checks.
-4. Walk through the app in a real browser using the checklist below.
+### Step 7: Investigation report
 
-### Phase 7: Clean up the documentation
+- Download a **PDF report** for a case: summary, team, evidence list, key people and phones, graph picture, call analysis, timeline, contradictions, gaps, and the source of every finding.
+- Record who generated each report and when.
 
-1. Rewrite the README setup section, both `.env.example` files, and the database and API docs. Remove the old shared demo passwords.
-2. Stop tracking the three `.db` files in Git. They stay on disk.
-3. Update the blueprint and remove the issues that are fixed.
+**You will see:** a finished PDF for a case.
 
----
+### Step 8: Remaining screens
 
-## 5. Final checklist
+- Make the separate Investigations area and network analysis screens open again, clearly labelled **Sample data**.
+- Check every menu item in both development and built mode.
 
-All of these are done in a browser on this PC, with no internet except for map backgrounds.
+### Step 9: Full test
 
-- [ ] `start.bat` starts the app from a clean state
-- [ ] Sign up, log out, log in; a wrong password is refused
-- [ ] Create a case and upload a PDF, a text file and a CSV
-- [ ] Processing finishes and candidates appear for review
-- [ ] Accept and reject candidates; accepted ones appear in the graph
-- [ ] Run analysis; findings, contradictions, gaps and hypotheses open
-- [ ] Timeline, map, copilot, snapshots and reports open
-- [ ] Search finds a person, a case and a document
-- [ ] All network analysis screens open
-- [ ] A second investigator cannot see the first one's case or documents
-- [ ] Restart the app; all data is still there
-- [ ] No `supabase` reference remains in the running code
+- Move the automated tests to the new login and a temporary database, and repair the tests that are themselves broken.
+- Run everything, then walk through the whole workflow in a real browser with two investigators.
+
+### Step 10: Documentation
+
+- Rewrite the README and setup files, remove old demo passwords, and update the blueprint report.
 
 ---
 
-## 6. Limits to know about
+## 4. Choices to confirm
 
-- **Scanned documents need one more program.** Reading text from images needs Tesseract, which is not installed. PDFs with real text, text files and CSVs work without it. It can be installed later with:
+Defaults are used unless you say otherwise. Each only matters when its step begins.
 
-  ```powershell
-  winget install UB-Mannheim.TesseractOCR
-  ```
-
-- **SQLite suits one PC.** For several users on a network, move to PostgreSQL by changing `DATABASE_URL`.
-- **Map backgrounds need internet.** They come from OpenStreetMap.
-- **The Investigations area remains sample data.** Connecting it to real cases would be a separate project. The Cases area already covers the same work with real data.
-- **Not included:** the performance work and duplicate engines in blueprint issues 11 to 13. They do not stop the app working.
+| Question | Default | Needed by |
+|---|---|---|
+| Will investigators use **different computers**? | The app runs on this PC only. An optional setting shares it on the local network | Step 3 |
+| Who may add people to a case? | The case lead, supervisors and admins | Step 4 |
+| Can team members delete evidence? | Only the person who uploaded it, or the lead | Step 4 |
+| What do your call and phone lists look like? | Common telecom formats. **A sample header row from a real file would help**; the data itself is not needed | Step 5 |
 
 ---
 
-## 7. Order and effort
+## 5. Limits to know about
 
-Phases run in order. Phases 1 to 3 make the app usable, 4 and 5 make it correct, and 6 and 7 prove and document it.
-
-With Claude doing the work, expect roughly an hour in total, including tests. Each phase ends with its own check and commit, so the work can stop safely after any phase.
+- **Scanned documents** need a free program, Tesseract, which is not installed. PDFs with real text and all spreadsheet files work without it.
+- **SQLite** suits one PC or a small team on one network. A large team should move to PostgreSQL.
+- **Map backgrounds** need internet. Everything else works offline.
