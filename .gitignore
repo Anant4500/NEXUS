@@ -22,5 +22,7 @@ exports/
 audit_log.jsonl
 backend/audit_log.jsonl
 backend/storage/
+# Local database and uploaded files
+backend/local_data/
 *.db
 

@@ -32,7 +32,7 @@ router = APIRouter(tags=["health"])
 def _database_status() -> dict:
     from sqlalchemy import text
 
-    out: dict = {"connected": db_ready(), "driver": "psycopg"}
+    out: dict = {"connected": db_ready(), "driver": engine.dialect.name}
     try:
         import sqlalchemy
 

@@ -45,8 +45,8 @@ def not_found(code: str = "NOT_FOUND", message: str = "Resource not found.") -> 
 def database_unavailable() -> None:
     raise ApiError(
         "DATABASE_UNAVAILABLE",
-        "The platform database is not reachable. Check the backend logs and "
-        "that PostgreSQL is running, then retry.",
+        "The platform database is not reachable. Check the backend logs, "
+        "then retry.",
         status.HTTP_503_SERVICE_UNAVAILABLE,
     )
 

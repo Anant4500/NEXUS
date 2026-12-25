@@ -1,4 +1,9 @@
-"""Database setup for the platform layer (PostgreSQL via SQLAlchemy 2.0).
+"""Database setup for the platform layer (SQLAlchemy 2.0).
+
+By default everything lives in one SQLite file on this machine
+(``backend/local_data/nexus.db``), so nothing has to be installed or
+running. Setting ``DATABASE_URL`` to a PostgreSQL URL uses that instead;
+the rest of the application does not know the difference.
 
 The analysis pipeline (backend/app/graph, pipeline, intelligence) stores
 nothing in the relational database; this module exists for the application
@@ -15,8 +20,8 @@ pre-existing one without destroying data. The legacy `create_all` +
 where the alembic package is missing (it is a declared dependency).
 
 The engine is created lazily and connection health is checked at startup
-(`init_database`), so the whole application still starts when PostgreSQL
-is not running: the v1 API then answers with a structured 503 instead of
+(`init_database`), so the whole application still starts when the database
+is not reachable: the v1 API then answers with a structured 503 instead of
 crashing, and the legacy /api analysis surface is unaffected.
 """
 
@@ -24,24 +29,81 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import timezone
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import DateTime, create_engine, event, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.types import TypeDecorator
 
 from .config import get_settings
 
 logger = logging.getLogger("nexus.database")
 
 
+class UtcDateTime(TypeDecorator):
+    """A timestamp that is always timezone-aware UTC in Python.
+
+    PostgreSQL returns aware datetimes; SQLite stores no offset and would
+    return naive ones, which cannot be compared with or subtracted from
+    aware values. Normalising here keeps every caller database-agnostic.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+
+
 class Base(DeclarativeBase):
     """Declarative base for all platform models."""
+
+    # SQLite otherwise hands the id of a deleted row to the next insert.
+    # Ids appear in the audit trail and in stored file names, so an id
+    # must never come to mean a second thing. (Ignored by PostgreSQL.)
+    __table_args__ = {"sqlite_autoincrement": True}
+
+
+def _configure_sqlite(engine) -> None:
+    """Per-connection settings SQLite needs to behave like a server database.
+
+    * foreign_keys: enforcement (and ON DELETE rules) is off by default.
+    * WAL: readers keep working while the document worker writes.
+    * synchronous=NORMAL: the setting recommended for use with WAL.
+    """
+
+    @event.listens_for(engine, "connect")
+    def _on_connect(dbapi_connection, _record):
+        cur = dbapi_connection.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.close()
 
 
 def _engine():
     settings = get_settings()
     url = settings.database_url
     if url.startswith("sqlite"):
-        return create_engine(url, connect_args={"check_same_thread": False}, echo=False)
+        path = make_url(url).database
+        if path and path != ":memory:":
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        # timeout: seconds a writer waits for another writer to finish.
+        sqlite_engine = create_engine(
+            url, connect_args={"check_same_thread": False, "timeout": 30},
+            echo=False)
+        _configure_sqlite(sqlite_engine)
+        return sqlite_engine
     return create_engine(
         url,
         pool_pre_ping=True,

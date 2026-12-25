@@ -606,15 +606,15 @@ def test_env_example_has_no_real_credentials():
     text = open(path, encoding="utf-8").read()
     for secret in ("nexus_dev_2026", "neo4j_dev_2026", "dev-only-change-me"):
         assert secret not in text, f"real/dev credential {secret!r} shipped"
-    # the required secrets are placeholders or empty
-    assert "DATABASE_URL=postgresql+psycopg://" in text
-    assert "<db-password>" in text or "<" in text.split("DATABASE_URL=")[1]
-    # Supabase-first configuration is present, with no local/Neo4j servers.
-    # Authentication is Supabase Auth: no NEXUS-issued JWT secret is required
-    # (asymmetric projects verify via JWKS); only the optional HS256 secret.
-    assert "SUPABASE_URL=" in text
-    assert "SUPABASE_JWT_SECRET=" in text
-    assert "JWT_SECRET" not in text
+    # Everything runs locally by default: nothing to fill in, and every
+    # credential setting ships empty.
+    values = dict(line.split("=", 1) for line in text.splitlines()
+                  if "=" in line and not line.lstrip().startswith("#"))
+    assert values["DATABASE_URL"] == ""
+    assert values["STORAGE_BACKEND"] == "local"
+    for name, value in values.items():
+        if any(word in name for word in ("KEY", "SECRET", "PASSWORD")):
+            assert value == "", f"{name} must ship empty"
     assert "NEO4J" not in text.upper()
 
 

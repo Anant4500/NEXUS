@@ -236,7 +236,7 @@ def _startup():
         except Exception as exc:  # noqa: BLE001 — logged, not raised
             _LOG.warning("Platform seed failed: %s", exc)
     else:
-        _LOG.warning("Platform API will return 503 until PostgreSQL is reachable.")
+        _LOG.warning("Platform API will return 503 until the database is reachable.")
 
     load()
 
@@ -244,7 +244,7 @@ def _startup():
     # it lives with the API process; in production the same worker runs as
     # a separate process (`python -m app.workers.document_worker`) and the
     # API nodes can set WORKER_ENABLED=false.
-    if init_database():
+    if db_ready():
         from .services import processing_worker
 
         _worker = processing_worker.start_inprocess_worker()

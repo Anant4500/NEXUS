@@ -700,8 +700,8 @@ class TestAnalysisEndpoints:
         clusters = r.json()["clusters"]
         assert clusters
         biggest = clusters[0]
-        assert biggest["entity_count"] == 4      # Aarav, Rohan + 2 vehicles
-        assert biggest["relationship_count"] == 3
+        assert biggest["entity_count"] == 6      # Aarav, Rohan, 2 vehicles, 2 places
+        assert biggest["relationship_count"] == 5
         assert biggest["description"]
         for c in clusters:
             assert c["entity_count"] == len(c["members"])

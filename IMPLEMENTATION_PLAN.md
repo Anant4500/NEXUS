@@ -65,14 +65,15 @@ SQLite was tested on a separate copy. With two small fixes, all document upload 
 
 Your uncommitted changes are saved on a new branch, `local-first`. `main` is unchanged.
 
-### Step 2: Local database and file storage
+### Step 2: Local database and file storage ✅ Done
 
-- Make SQLite the default database and fix its date and foreign-key handling.
-- Store uploaded files in a local folder.
-- Copy the old Supabase settings to `backend/.env.supabase.local`, which Git ignores, then remove them from the active settings.
+- The database is one SQLite file, and uploads are stored beside it. Both are in `backend/local_data`, so backing up that folder backs up everything.
+- Dates, linked deletes and several people saving at once now work correctly on SQLite.
+- The old Supabase settings are kept in `backend/.env.supabase.local`, which Git ignores. The frontend's Supabase settings go in step 3, together with the login.
+- Automated tests use a temporary database and can no longer touch real data.
+- Fixed a mistake in the demo data that linked vehicles to people instead of places.
 
-**You will see:** the backend starts with no internet and creates its own database with the demo cases.
-
+**Result:** the backend starts in about 5 seconds, connects to nothing outside this PC, and keeps its data after a restart.
 ### Step 3: Login and one-click start
 
 - Email and password accounts: sign up, log in, log out, change password.

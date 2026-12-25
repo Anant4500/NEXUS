@@ -10,12 +10,11 @@ not store passwords or issue its own login tokens — it verifies the
 Supabase-issued access token (a JWT) on each request, resolves the Supabase
 user UUID to the NEXUS user, and applies NEXUS RBAC from the database.
 
-Database: Supabase PostgreSQL is the primary database. The app is a plain
-SQLAlchemy + psycopg client, so it connects to *any* Postgres endpoint —
-point ``DATABASE_URL`` at your Supabase Postgres connection string (with
-``?sslmode=require``) and run the Alembic migrations. There is no Docker,
-no local-Postgres requirement and no graph database: graph intelligence is
-computed in-process with NetworkX over the relational data.
+Data: by default the database and every uploaded file live in one local
+folder (``backend/local_data``). ``DATABASE_URL`` can point at a PostgreSQL
+server and ``STORAGE_BACKEND=s3`` at any S3-compatible store instead. There
+is no graph database: graph intelligence is computed in-process with
+NetworkX over the relational data.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/.env — resolved from this file's location, not the CWD, so the
@@ -45,25 +45,19 @@ class Settings(BaseSettings):
     app_version: str = "0.2.0"
     app_env: str = "development"          # development | staging | production
 
-    # -- platform database (Supabase PostgreSQL) ---------------------------
-    # Primary database is Supabase PostgreSQL. Set DATABASE_URL to your
-    # Supabase Postgres connection string, e.g.
-    #   postgresql+psycopg://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
-    # (use the *session-mode* pooler port 5432 so SQLAlchemy's connection
-    #  pooling works normally; see README). The value below is a zero-config
-    # LOCAL DEVELOPMENT fallback only — any real deployment sets DATABASE_URL
-    # to its Supabase (or other managed Postgres) connection string.
-    database_url: str = "postgresql+psycopg://nexus:nexus@127.0.0.1:5432/nexus"
+    # -- local data ----------------------------------------------------------
+    # The one folder that holds everything NEXUS stores on this machine: the
+    # database (nexus.db) and uploaded files (files/). Back this folder up
+    # and you have backed up everything. Empty => backend/local_data.
+    data_dir: str = ""
 
-    # -- Supabase project (auth + storage) ----------------------------------
-    # SUPABASE_URL is the project URL (https://<ref>.supabase.co). It is the
-    # base for (a) verifying Supabase Auth access tokens (issuer + JWKS) and
-    # (b) the Supabase Storage S3 endpoint when S3_ENDPOINT_URL is not set
-    # explicitly (<SUPABASE_URL>/storage/v1/s3). The service-role/secret key
-    # is server-side only and must NEVER be sent to the frontend.
+    # -- platform database ---------------------------------------------------
+    # Empty => SQLite at <data_dir>/nexus.db. For PostgreSQL, set e.g.
+    #   postgresql+psycopg://user:password@host:5432/nexus
+    database_url: str = ""
+
+    # -- Supabase project (login only; replaced by built-in login in step 3) --
     supabase_url: str = ""
-    supabase_anon_key: str = ""           # public/publishable key (client-side use; not used by the backend)
-    supabase_service_role_key: str = ""   # elevated, server-side key (bypasses RLS) — NEVER to the frontend
 
     # -- Supabase Auth (token verification) ---------------------------------
     # NEXUS verifies Supabase-issued access tokens; it does not issue its own.
@@ -85,26 +79,22 @@ class Settings(BaseSettings):
     llm_base_url: str = ""                # OpenAI-compatible API root (optional)
 
     # -- document processing (stage 2) ---------------------------------------
-    storage_root: str = ""                # empty => backend/storage
+    storage_root: str = ""                # empty => <data_dir>/files
     max_upload_mb: int = 10               # upload size limit
     extraction_max_chars: int = 200_000   # cap for stored raw text
     extraction_max_rows: int = 2_000      # cap for stored CSV rows
 
     # -- storage backend (phase 1) --------------------------------------------
-    # "local" (default, development: filesystem under storage_root) or
-    # "s3" (any S3-compatible object store — Supabase Storage, MinIO, R2,
-    # AWS S3, ...). The application only ever sees object keys — never a
-    # local path. For Supabase Storage, set STORAGE_BACKEND=s3,
-    # S3_BUCKET=<your private bucket>, SUPABASE_URL=<project url> and the
-    # S3 credentials (the service-role/secret key authorises private access);
-    # the endpoint is then derived automatically.
+    # "local" (default: a folder on this machine) or "s3" (any S3-compatible
+    # object store: MinIO, R2, AWS S3, ...). The application only ever sees
+    # object keys — never a local path.
     storage_backend: str = "local"        # local | s3
-    s3_endpoint_url: str = ""             # explicit S3 endpoint; else derived from SUPABASE_URL
+    s3_endpoint_url: str = ""             # empty => the provider's default endpoint
     s3_bucket: str = "nexus-documents"
     s3_prefix: str = ""                   # key prefix inside the bucket
     s3_region: str = "ap-south-1"         # empty => provider default
     s3_access_key_id: str = ""
-    s3_secret_access_key: str = ""        # empty => falls back to SUPABASE_SERVICE_ROLE_KEY
+    s3_secret_access_key: str = ""
 
     # -- OCR (phase 1) ----------------------------------------------------------
     # OCR of scanned PDF pages / image uploads. Degrades honestly: when
@@ -150,39 +140,23 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.0-flash"
     gemini_timeout_seconds: float = 20.0
 
-    @property
-    def supabase_configured(self) -> bool:
-        return bool(self.supabase_url)
+    @model_validator(mode="after")
+    def _local_defaults(self) -> "Settings":
+        """Fill in the local paths. They are absolute, so the same data is
+        used whichever folder the app is started from."""
+        self.data_dir = os.path.abspath(
+            self.data_dir or os.path.join(_BACKEND_DIR, "local_data"))
+        if not self.database_url:
+            path = os.path.join(self.data_dir, "nexus.db").replace("\\", "/")
+            self.database_url = f"sqlite:///{path}"
+        if not self.storage_root:
+            self.storage_root = os.path.join(self.data_dir, "files")
+        return self
 
     @property
     def supabase_auth_issuer(self) -> str:
         """The expected ``iss`` claim of a Supabase access token."""
         return self.supabase_url.rstrip("/") + "/auth/v1"
-
-    @property
-    def effective_s3_endpoint_url(self) -> str:
-        """The S3 endpoint to use.
-
-        An explicit ``S3_ENDPOINT_URL`` always wins. Otherwise, when a
-        Supabase project URL is set, the Supabase Storage S3 protocol
-        endpoint is derived from it — so pointing NEXUS at Supabase Storage
-        only needs ``SUPABASE_URL`` + ``S3_BUCKET`` + the S3 credentials.
-        """
-        if self.s3_endpoint_url:
-            return self.s3_endpoint_url
-        if self.supabase_url:
-            base = self.supabase_url.rstrip("/")
-            return f"{base}/storage/v1/s3"
-        return ""
-
-    @property
-    def effective_s3_secret_access_key(self) -> str:
-        """The S3 secret. An explicit ``S3_SECRET_ACCESS_KEY`` wins; for a
-        Supabase project the server-side service-role/secret key is the
-        credential that authorises private-bucket access."""
-        if self.s3_secret_access_key:
-            return self.s3_secret_access_key
-        return self.supabase_service_role_key
 
     @property
     def gemini_configured(self) -> bool:

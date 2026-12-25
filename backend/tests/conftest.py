@@ -13,43 +13,45 @@ token's ``sub`` is a stable UUID per role; the NEXUS role is always read from
 the database, never from the token.
 """
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 import uuid
 
 import pytest
 
-# --- Supabase Auth test configuration (before any app import) -------------
-# The suite verifies tokens offline against a fixed fake project. These
-# defaults stand in for a real Supabase project; a real `.env` can override
-# them (mint and verify both read the same configured secret, so they always
-# agree).
-os.environ.setdefault("SUPABASE_URL", "http://supabase.test")
-os.environ.setdefault("SUPABASE_JWT_SECRET", "test-supabase-jwt-secret")
-
-from dotenv import load_dotenv
-
-load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
-
-import socket
+# --- Isolation (before any app import) ------------------------------------
+# The suite creates, edits and deletes cases, so it must never see real data.
+# Every run gets its own throwaway folder for the database and uploads, and
+# these values win over anything in backend/.env. To test against another
+# database (e.g. PostgreSQL), set NEXUS_TEST_DATABASE_URL explicitly.
+_TEST_DATA = tempfile.mkdtemp(prefix="nexus-tests-")
 
 
-def _is_pg_reachable() -> bool:
+def _remove_test_data() -> None:
     try:
-        s = socket.socket()
-        s.settimeout(0.4)
-        res = s.connect_ex(("127.0.0.1", 5432))
-        s.close()
-        return res == 0
-    except Exception:
-        return False
+        from app.core.database import engine
+        engine.dispose()
+    except Exception:  # noqa: BLE001 — nothing to close
+        pass
+    shutil.rmtree(_TEST_DATA, ignore_errors=True)
 
 
-db_url = os.environ.get("DATABASE_URL", "")
-if not db_url or "127.0.0.1" in db_url or "localhost" in db_url:
-    if not _is_pg_reachable():
-        test_db = os.path.abspath(os.path.join(os.path.dirname(__file__), "nexus_test.db")).replace("\\", "/")
-        os.environ["DATABASE_URL"] = f"sqlite:///{test_db}"
+atexit.register(_remove_test_data)
+
+os.environ["DATA_DIR"] = _TEST_DATA
+os.environ["DATABASE_URL"] = os.environ.get("NEXUS_TEST_DATABASE_URL", "")
+os.environ["STORAGE_BACKEND"] = "local"
+os.environ["STORAGE_ROOT"] = ""
+# No test may reach a real language model.
+os.environ["LLM_PROVIDER"] = ""
+os.environ["GEMINI_API_KEY"] = ""
+
+# Tokens are verified offline against a fixed fake project.
+os.environ["SUPABASE_URL"] = "http://supabase.test"
+os.environ["SUPABASE_JWT_SECRET"] = "test-only-secret-that-is-long-enough-for-hs256"
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
@@ -93,7 +95,7 @@ def _supabase_test_users():
     from app.core.database import SessionLocal, db_ready, init_database
     from app.models import User
 
-    assert db_ready() or init_database(), "PostgreSQL must be reachable for v1 tests"
+    assert db_ready() or init_database(), "the test database could not be created"
     db = SessionLocal()
     try:
         for label, ident in ROLE_IDENTITIES.items():
@@ -120,6 +122,15 @@ def _client(_supabase_test_users):
     from app.main import app
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _seeded_database(_client):
+    """Every run starts from a fresh database holding the demo cases.
+
+    Some modules read the database directly instead of through client, so
+    it must exist before the first test rather than on first request.
+    """
 
 
 @pytest.fixture(scope="session")

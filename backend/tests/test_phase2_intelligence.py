@@ -539,8 +539,17 @@ def test_entity_profile_candidate_id_is_not_a_confirmed_entity(client, auth):
                         headers=auth).json()
         person = _cand(ex, "person", "Vikram Sethi")
         assert person, [e["candidate_name"] for e in ex["entities"]]
+        # Candidates and entities are numbered separately, so a candidate's
+        # id can also be some entity's id. Use one that is only a candidate.
+        from sqlalchemy import func, select
+        from app.models import Entity, EntityCandidate
+        only_candidate = (db.scalar(select(func.max(Entity.id))) or 0) + 1000
+        db.add(EntityCandidate(id=only_candidate, case_id=case_id,
+                               document_id=d1["id"], entity_type="person",
+                               candidate_name="Vikram Sethi", status="PENDING"))
+        db.commit()
         # still PENDING — the profile refuses with the exact reason
-        r = client.get(f"/api/v1/cases/{case_id}/entities/{person['id']}",
+        r = client.get(f"/api/v1/cases/{case_id}/entities/{only_candidate}",
                        headers=auth)
         assert r.status_code == 400
         assert r.json()["error"]["code"] == "ENTITY_NOT_CONFIRMED"

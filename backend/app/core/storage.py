@@ -246,16 +246,8 @@ _storage_cache: ObjectStorage | None = None
 
 
 def storage_root() -> str:
-    """The local storage root (still used for the local backend and for
-    the health probe). Kept for compatibility."""
-    settings = get_settings()
-    if settings.storage_root:
-        root = os.path.abspath(settings.storage_root)
-    else:
-        # backend/storage — resolved from this file, not the CWD.
-        root = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(
-                os.path.abspath(__file__)))), "storage")
+    """The local storage folder (created when missing)."""
+    root = os.path.abspath(get_settings().storage_root)
     os.makedirs(os.path.join(root, "documents"), exist_ok=True)
     return root
 
@@ -270,15 +262,13 @@ def get_storage() -> ObjectStorage:
     if backend == "local":
         _storage_cache = LocalObjectStorage(storage_root())
     elif backend == "s3":
-        # Supabase-aware: the endpoint and secret resolve from SUPABASE_URL /
-        # SUPABASE_SERVICE_ROLE_KEY when the explicit S3_* values are empty.
         _storage_cache = S3ObjectStorage(
             bucket=settings.s3_bucket,
-            endpoint_url=settings.effective_s3_endpoint_url,
+            endpoint_url=settings.s3_endpoint_url,
             prefix=settings.s3_prefix,
             region=settings.s3_region,
             access_key_id=settings.s3_access_key_id,
-            secret_access_key=settings.effective_s3_secret_access_key)
+            secret_access_key=settings.s3_secret_access_key)
     else:
         raise StorageError(f"unknown STORAGE_BACKEND: {settings.storage_backend!r}")
     return _storage_cache

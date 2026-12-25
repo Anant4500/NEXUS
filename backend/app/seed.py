@@ -291,25 +291,31 @@ def seed_spec_dataset(db: Session, users: list[User]) -> None:
         return r
 
     P = lambda n, k: e[(n, k)]
+
+    def place(case: Case, name: str) -> Entity:
+        """The place as an entity. Links join entities; a Location row is only
+        its map coordinates, and the two are numbered separately."""
+        return ent(case, name, "location")
+
     rel(c1, P("CASE-2026-001", "Aarav Mehta"), P("CASE-2026-001", "MH12AB1234"), "OWNS", 0.9,
         evidence_refs=["FIR/2026/001"])
     rel(c1, P("CASE-2026-001", "Aarav Mehta"), P("CASE-2026-001", "Rohan Deshmukh"), "CALLED", 0.85,
         evidence_refs=["CDR-2026-001"])
     rel(c1, P("CASE-2026-001", "Rohan Deshmukh"), P("CASE-2026-001", "MH14CD5678"), "USED", 0.7,
         evidence_refs=["OBS-2026-001"])
-    rel(c1, P("CASE-2026-001", "MH12AB1234"), l1["Pune Central"], "LOCATED_AT", 0.8,
+    rel(c1, P("CASE-2026-001", "MH12AB1234"), place(c1, "Pune Central"), "LOCATED_AT", 0.8,
         evidence_refs=["FIR/2026/001"])
-    rel(c1, P("CASE-2026-001", "MH14CD5678"), l1["Industrial Area"], "LOCATED_AT", 0.7,
+    rel(c1, P("CASE-2026-001", "MH14CD5678"), place(c1, "Industrial Area"), "LOCATED_AT", 0.7,
         evidence_refs=["OBS-2026-001"])
     rel(c2, P("CASE-2026-002", "Kabir Shah"), P("CASE-2026-002", "Vikram Rao"), "ASSOCIATED_WITH", 0.75,
         evidence_refs=["TXN-2026-001"])
     rel(c2, P("CASE-2026-002", "Vikram Rao"), P("CASE-2026-002", "Neha Patil"), "CALLED", 0.8,
         evidence_refs=["TXN-2026-001"])
-    rel(c2, P("CASE-2026-002", "Kabir Shah"), l2["Industrial Area"], "LOCATED_AT", 0.8,
+    rel(c2, P("CASE-2026-002", "Kabir Shah"), place(c2, "Industrial Area"), "LOCATED_AT", 0.8,
         evidence_refs=["SV-2026-001"])
     rel(c3, P("CASE-2026-003", "Neha Patil"), P("CASE-2026-003", "MH14CD5678"), "USED", 0.6,
         evidence_refs=["PR-2026-001"])
-    rel(c3, P("CASE-2026-003", "MH14CD5678"), l3["Airport Road"], "LOCATED_AT", 0.7,
+    rel(c3, P("CASE-2026-003", "MH14CD5678"), place(c3, "Airport Road"), "LOCATED_AT", 0.7,
         evidence_refs=["PR-2026-001"])
     rel(c3, P("CASE-2026-003", "Rohan Deshmukh"), P("CASE-2026-003", "Kabir Shah"), "CONNECTED_TO", 0.5,
         evidence_refs=["PR-2026-001"], note="cross-case name overlap")

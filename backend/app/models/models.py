@@ -18,11 +18,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer,
+from sqlalchemy import (JSON, Boolean, Float, ForeignKey, Integer,
                         String, Text, Uuid)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.database import Base
+from ..core.database import Base, UtcDateTime
 
 
 def utcnow() -> datetime:
@@ -47,7 +47,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(32), default="INVESTIGATOR", nullable=False)
     # INVESTIGATOR | ANALYST | SUPERVISOR | ADMIN
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     created_cases: Mapped[list["Case"]] = relationship(back_populates="creator")
     simulations: Mapped[list["Simulation"]] = relationship(back_populates="creator")
@@ -69,8 +69,8 @@ class Case(Base):
     # LOW | MEDIUM | HIGH | CRITICAL
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
     # -- Stage 7: case lifecycle state machine -----------------------------
     # DRAFT -> UPLOADING -> PROCESSING -> REVIEW_REQUIRED ->
@@ -82,7 +82,7 @@ class Case(Base):
     workflow_state: Mapped[str] = mapped_column(
         String(32), default="DRAFT", index=True, nullable=False)
     last_analysis_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True)
+        UtcDateTime, nullable=True)
 
     creator: Mapped["User | None"] = relationship(back_populates="created_cases")
     documents: Mapped[list["Document"]] = relationship(back_populates="case", cascade="all, delete-orphan")
@@ -117,7 +117,7 @@ class Document(Base):
     file_type: Mapped[str] = mapped_column(String(32), default="text", nullable=False)
     language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    uploaded_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     processing_status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
     # PENDING | UPLOADED | PROCESSING | PROCESSED | FAILED
     # (seeded Stage-1 documents stay PENDING/PROCESSED; uploaded documents
@@ -130,10 +130,10 @@ class Document(Base):
     sha256: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
     processing_started_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True)
+        UtcDateTime, nullable=True)
     # real processing duration in seconds (started_at -> processed_at)
     processing_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     processing_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     # page count reported by the real extractor (PDFs only; None when the
     # document type has no pages — never guessed)
@@ -166,7 +166,7 @@ class Entity(Base):
     # person | vehicle | location | organization | phone | account | ...
     canonical_name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     meta: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="entities")
 
@@ -187,7 +187,7 @@ class Relationship(Base):
     # OWNS | CALLED | LOCATED_AT | ASSOCIATED_WITH | TRANSFERRED_TO | ...
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     meta: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="relationships_")
     source: Mapped["Entity"] = relationship(foreign_keys=[source_entity_id], back_populates="source_relationships")
@@ -206,7 +206,7 @@ class Evidence(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="evidence")
     document: Mapped["Document | None"] = relationship(back_populates="evidence")
@@ -235,7 +235,7 @@ class TimelineEvent(Base):
     case_id: Mapped[int] = mapped_column(ForeignKey("case.id", ondelete="CASCADE"), index=True, nullable=False)
     entity_id: Mapped[int | None] = mapped_column(ForeignKey("entity.id", ondelete="SET NULL"), nullable=True)
     event_type: Mapped[str] = mapped_column(String(48), nullable=False)
-    timestamp: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    timestamp: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     location_id: Mapped[int | None] = mapped_column(ForeignKey("location.id", ondelete="SET NULL"), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     evidence_id: Mapped[int | None] = mapped_column(ForeignKey("evidence.id", ondelete="SET NULL"), nullable=True)
@@ -257,7 +257,7 @@ class Hypothesis(Base):
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="OPEN", nullable=False)
     # OPEN | SUPPORTED | REFUTED | ARCHIVED
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="hypotheses")
 
@@ -273,7 +273,7 @@ class Contradiction(Base):
     # LOW | MEDIUM | HIGH
     status: Mapped[str] = mapped_column(String(32), default="OPEN", nullable=False)
     # OPEN | RESOLVED | DISMISSED
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="contradictions")
 
@@ -289,7 +289,7 @@ class InvestigationGap(Base):
     # LOW | MEDIUM | HIGH
     status: Mapped[str] = mapped_column(String(32), default="OPEN", nullable=False)
     # OPEN | ADDRESSED | ACCEPTED
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="gaps")
 
@@ -302,7 +302,7 @@ class Simulation(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="simulations")
     creator: Mapped["User | None"] = relationship(back_populates="simulations")
@@ -318,7 +318,7 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     resource_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     resource_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    timestamp: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     meta: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
 
     user: Mapped["User | None"] = relationship(back_populates="audit_logs")
@@ -344,8 +344,8 @@ class DocumentExtraction(Base):
     pages: Mapped[list | None] = mapped_column(JSON, nullable=True)   # pdf: [{page, chars, text_head}]
     rows: Mapped[dict | None] = mapped_column(JSON, nullable=True)    # csv: {columns: [...], rows: [[...]]}
     stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)   # {pages|lines|rows, chars, warnings[]}
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
     # -- Stage 5: multilingual text preservation ---------------------------
     # The untouched original source text (full, uncapped by display limits).
@@ -391,10 +391,10 @@ class EntityCandidate(Base):
     # PENDING | DEFERRED | ACCEPTED | REJECTED
     accepted_entity_id: Mapped[int | None] = mapped_column(ForeignKey("entity.id", ondelete="SET NULL"), nullable=True)
     decision_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # set when the row was rejected automatically (e.g. endpoint entity rejected)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     document: Mapped["Document"] = relationship()
     accepted_entity: Mapped["Entity | None"] = relationship()
@@ -428,9 +428,9 @@ class RelationshipCandidate(Base):
     status: Mapped[str] = mapped_column(String(16), default="PENDING", index=True, nullable=False)
     # PENDING | ACCEPTED | REJECTED
     decision_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     document: Mapped["Document"] = relationship()
     source_candidate: Mapped["EntityCandidate"] = relationship(
@@ -470,8 +470,8 @@ class EntityMatchSuggestion(Base):
     status: Mapped[str] = mapped_column(String(16), default="PENDING", index=True, nullable=False)
     # PENDING | ACCEPTED | REJECTED
     decision_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     candidate: Mapped["EntityCandidate"] = relationship(back_populates="matches")
     existing_entity: Mapped["Entity"] = relationship()
@@ -512,10 +512,10 @@ class GraphFinding(Base):
     status: Mapped[str] = mapped_column(String(16), default="ACTIVE", index=True, nullable=False)
     # ACTIVE | REVIEWED | DISMISSED
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     review_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="graph_findings")
     reviewer: Mapped["User | None"] = relationship()
@@ -556,10 +556,10 @@ class InvestigationHypothesis(Base):
     graph_version: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="ACTIVE", index=True, nullable=False)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     review_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="investigation_hypotheses")
     reviewer: Mapped["User | None"] = relationship()
@@ -595,7 +595,7 @@ class CaseAnalysisRun(Base):
     findings_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship()
     creator: Mapped["User | None"] = relationship()
@@ -629,9 +629,9 @@ class CaseProcessingJob(Base):
     extracted_counts: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
     case: Mapped["Case"] = relationship()
     creator: Mapped["User | None"] = relationship()
@@ -669,12 +669,12 @@ class DocumentProcessingJob(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # user-safe error message (mirrors document.processing_error)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime,
                                                  default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True)
+        UtcDateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True)
+        UtcDateTime, nullable=True)
 
     document: Mapped["Document"] = relationship()
     case: Mapped["Case"] = relationship()
@@ -704,7 +704,7 @@ class EvidenceClaim(Base):
     # object is not (yet) a confirmed entity
     object_entity_id: Mapped[int | None] = mapped_column(ForeignKey("entity.id", ondelete="SET NULL"), index=True, nullable=True)
     object_value: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    event_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    event_time: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     location_id: Mapped[int | None] = mapped_column(ForeignKey("location.id", ondelete="SET NULL"), index=True, nullable=True)
     normalized_value: Mapped[str | None] = mapped_column(String(255), nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -713,7 +713,7 @@ class EvidenceClaim(Base):
     # preserved original-language snippet the claim was extracted from
     original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     language: Mapped[str | None] = mapped_column(String(16), nullable=True)  # en|hi|mr|ur
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="evidence_claims")
     evidence: Mapped["Evidence"] = relationship(back_populates="claims")
@@ -760,7 +760,7 @@ class CaseSnapshot(Base):
     relationship_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     evidence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     case: Mapped["Case"] = relationship(back_populates="snapshots")
     creator: Mapped["User | None"] = relationship()

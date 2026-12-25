@@ -1,4 +1,4 @@
-"""Platform data models (PostgreSQL via SQLAlchemy)."""
+"""Platform data models (SQLAlchemy)."""
 
 from .models import (AuditLog, Base, Case, CaseAnalysisRun, CaseProcessingJob,
                      CaseSnapshot, Contradiction, Document,
