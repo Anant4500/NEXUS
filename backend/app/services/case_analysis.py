@@ -46,6 +46,7 @@ from ..models import (AuditLog, Case, CaseAnalysisRun, CaseProcessingJob,
                       Location, Relationship, RelationshipCandidate,
                       TimelineEvent, User)
 from ..security.rbac import CurrentUser
+from ..services import case_processing
 from ..services import case_state_machine as sm
 from ..services import document_service
 from ..services.auth_service import record_audit
@@ -84,7 +85,8 @@ def _stage4_state(db: Session, case: Case) -> dict:
     insufficient = not (data.entities and data.relationships)
     latest_run = db.scalar(
         select(CaseAnalysisRun)
-        .where(CaseAnalysisRun.case_id == case.id)
+        .where(CaseAnalysisRun.case_id == case.id,
+               CaseAnalysisRun.status.in_(("COMPLETED", "NO_CHANGES")))
         .order_by(CaseAnalysisRun.version.desc(),
                   CaseAnalysisRun.created_at.desc())
         .limit(1))
@@ -119,7 +121,7 @@ def _stage4_state(db: Session, case: Case) -> dict:
     else:
         state = "stale"
         analyzed = False
-        reason = (f"Confirmed data changed after run #{latest_run.version} "
+        reason = (f"The accepted data, or the analysis itself, changed after run #{latest_run.version} "
                   f"(data version {version[:12]}… vs analyzed "
                   f"{latest_run.graph_version[:12]}…) — "
                   f"{len(stale_rows)} finding(s) from the previous "
@@ -232,8 +234,6 @@ def processing_status(db: Session, case: Case) -> dict:
     No progress percentage anywhere: ``job.current_stage`` names the
     document in flight, and each checklist stage is proven by a persisted
     artifact (extraction row, language column, candidate counts)."""
-    from . import case_processing
-
     docs = db.execute(select(Document).where(Document.case_id == case.id)
                       .order_by(Document.id)).scalars().all()
     counts = repo._candidate_counts(db, case.id)
@@ -782,16 +782,20 @@ def run_full_analysis(db: Session, case: Case, current: User,
                              data.evidence_index, data.accepted_candidates)
     nodes, edges = graph.node_count, graph.edge_count
 
-    # lifecycle: READY_FOR_ANALYSIS | STALE -> ANALYZING
-    if case.workflow_state in (sm.READY_FOR_ANALYSIS, sm.STALE):
-        sm.transition(db, case, sm.ANALYZING)
+    sm.require_open(db, case)
+    sm.transition(db, case, sm.ANALYZING)
 
     result: dict = {}
     status = "completed"
     reason = None
     try:
+        # an analysis that found nothing leaves no finding to recognise it by,
+        # so the recorded run is asked as well
+        last = db.scalar(select(CaseAnalysisRun.graph_version).where(
+            CaseAnalysisRun.case_id == case.id, CaseAnalysisRun.status.in_(("COMPLETED", "NO_CHANGES")),
+        ).order_by(CaseAnalysisRun.version.desc()).limit(1))
         result = run_analysis(db, case, current)
-        if result and result.get("recomputed") is False and status == "completed":
+        if result.get("recomputed") is False or last == result["graph_version"]:
             status = "no_changes"
     except ApiError as err:
         if err.code == "INSUFFICIENT_CONFIRMED_DATA":
@@ -806,8 +810,10 @@ def run_full_analysis(db: Session, case: Case, current: User,
                                    "status": "FAILED",
                                    "error": str(err)[:500]})
             db.commit()
+            case_processing.settle(db, case)
             raise
 
+    network = _network_findings(db, case, current) if status != "insufficient" else 0
     completed = _now()
     findings = _stage4_findings(db, case.id)
     hypotheses = _stage4_hypotheses(db, case.id)
@@ -833,9 +839,8 @@ def run_full_analysis(db: Session, case: Case, current: User,
                            "graph_version": version, "nodes": nodes,
                            "edges": edges, "findings": len(findings),
                            "hypotheses": len(hypotheses)})
-    if status in ("completed", "no_changes"):
-        sm.transition(db, case, sm.ANALYSIS_COMPLETE)
     db.commit()
+    case_processing.settle(db, case)
     return {
         "analysis_id": analysis_id,
         "version": run_row.version,
@@ -852,12 +857,38 @@ def run_full_analysis(db: Session, case: Case, current: User,
         "graph_nodes": nodes,
         "graph_edges": edges,
         "findings_count": len(current_findings),
+        "network_findings": network,
         "stale_findings": len(stale_findings),
         "hypotheses_count": len(hypotheses),
         "recomputed": result.get("recomputed") if result else None,
         "findings": result.get("findings") if result else None,
         "hypotheses": result.get("hypotheses") if result else None,
     }
+
+
+def _network_findings(db: Session, case: Case, current: User) -> int:
+    """The network part of the analysis (hidden links, key people, groups).
+    A small case has no network worth analysing, which is not an error."""
+    from .graph_intelligence import finding_service as network
+
+    try:
+        return len(network.run_analysis(db, case, current)["findings"])
+    except ApiError as err:
+        if err.code == "GRAPH_INSUFFICIENT_DATA":
+            return 0
+        raise
+
+
+def remember_run(db: Session, case: Case, current: User, result: dict, started: datetime) -> None:
+    """Record an analysis that was started from the Intelligence API, so that
+    the case knows about it just the same."""
+    data = load_stage4_data(db, case.id)
+    _analysis_run_row(db, case, current, started, "completed" if result.get("recomputed") else "no_changes",
+                      result["graph_version"], len(data.entities), len(data.relationships),
+                      len(result["findings"]), int((_now() - started).total_seconds() * 1000))
+    case.last_analysis_at = _now()
+    db.commit()
+    case_processing.settle(db, case)
 
 
 def _analysis_run_row(db: Session, case: Case, current: User, started: datetime,

@@ -33,6 +33,7 @@ ROLES: dict[str, str] = {
     "debit": "Amount paid out",
     "credit": "Amount received",
     "debit_credit": "Debit or credit",
+    "payment_mode": "How it was paid, or description",
     "date": "Date, or date and time",
     "time": "Time",
     "location": "Place or tower name",
@@ -45,7 +46,7 @@ ROLES: dict[str, str] = {
     "case_reference": "Case number",
 }
 # Roles that several columns may have at the same time.
-REPEATABLE = {"ignore", "phone", "call_type", "vehicle", "account"}
+REPEATABLE = {"ignore", "phone", "call_type", "vehicle", "account", "payment_mode"}
 # At least one of these is needed to find anything in the file.
 FINDS_SOMETHING = {"caller", "callee", "target", "other", "phone", "person", "from_name", "to_name",
                    "account", "from_account", "to_account", "location", "cell_id", "vehicle",
@@ -59,7 +60,7 @@ _HOLDER = r"(?: (?:account|acct|acc|a c))?(?: holder)?"
 # First match wins. Headers arrive lower-case with single spaces ("a_party-no" -> "a party no").
 _RULES: list[tuple[str, str]] = [
     ("ignore", r"\b(imei|imsi|lrn|smsc|sms cent(er|re)|msc|roam\w*|forward\w*|fow|tg|ip|port|balance|"
-               r"remarks?|email|gender|sex|age|dob|pin ?code|ifsc|micr|cheque|utr|rrn|connection|sr|serial)\b"),
+               r"email|gender|sex|age|dob|pin ?code|ifsc|micr|cheque|utr|rrn|connection|sr|serial)\b"),
     ("ignore", r"\b(father|mother|husband|wife|spouse|guardian|bank|branch|file|user|circle|operator|"
                r"provider|state|district|sheet)s? .*\bname\b|^(bank|branch|operator|provider|circle)$"),
     ("ignore", r"\b(last|end|termination|disconnect\w*)\b.*\b(cell|cgi|bts|site|tower|time|date|lat\w*|long\w*)\b"
@@ -88,6 +89,8 @@ _RULES: list[tuple[str, str]] = [
                   r"^(in out|incoming outgoing|call)$"),
     # money
     ("debit_credit", r"^(dr cr|cr dr|debit credit|credit debit|(txn|transaction) (type|nature))$"),
+    ("payment_mode", r"^(payment |txn |transaction )?(mode|channel|instrument|narration|particulars|description|details|"
+                     r"remarks?)( of payment)?$"),
     ("debit", r"^(debit|withdrawals?|dr|paid out)( (amt|amount))?( (inr|rs))?$"),
     ("credit", r"^(credit|deposits?|cr|paid in)( (amt|amount))?( (inr|rs))?$"),
     ("amount", r"\b(amount|amt)\b"),
@@ -224,14 +227,17 @@ def _from_values(table: Table, roles: list[str | None]) -> None:
         roles[unclear[0]] = "phone"
 
 
-def kind_of(roles: list[str | None], title_phone: str | None = None) -> str | None:
-    """calls | transfers | towers | list, or None when nothing can be found."""
+def kind_of(roles: list[str | None], title_phone: str | None = None, title_account: str | None = None) -> str | None:
+    """calls | transfers | statement | towers | list, or None when nothing can
+    be found. A statement lists what went in and out of one account."""
     has = set(roles)
     if {"caller", "callee"} <= has or {"target", "other"} <= has or (
             title_phone and has & {"other", "callee"}):
         return "calls"
     if {"from_account", "to_account"} <= has or {"account", "to_account"} <= has:
         return "transfers"
+    if ("account" in has or title_account) and has & {"debit", "credit", "debit_credit"} and "date" in has:
+        return "statement"
     if has & {"phone", "target", "caller"} and has & {"location", "cell_id"} and has & {"date", "time"}:
         return "towers"
     return "list" if has & FINDS_SOMETHING else None

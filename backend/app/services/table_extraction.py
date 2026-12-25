@@ -18,12 +18,15 @@ from . import identifiers
 from .table_columns import kind_of, needs_choice, understand
 from .tables import Table, month_first, parse_amount, parse_seconds, parse_when
 
-MAX_ROW_REFS = 5_000   # row numbers kept per item
+MAX_ROW_REFS = 5_000   # row numbers, times and payments kept per item
+EPOCH = datetime(2000, 1, 1)  # times are kept as minutes since then, as written in the file
 SHEET = 10_000_000     # row 12 of the third sheet is kept as 20000012
 
 _ORG = re.compile(r"(?i)\b(?:pvt\.?|ltd\.?|limited|llp|llc|inc\.?|corporation|company|firm|traders|trading|exim|"
                   r"industries|enterprises?|group|agency|agencies|bureau|bank|associates|services|solutions|"
-                  r"store|stores|mart|& sons|and sons)\b")
+                  r"store|stores|mart|& sons|and sons|& co|"
+                  r"stationers|suppliers|distributors|dealers|developers|builders|constructions?|contractors|consul"
+                  r"tants|textiles|garments|electronics|electricals|hardware|medicals?|pharma|foods?|hotels?|restaurant|exports?|imports?|motors|tours|jewellers|finance|logistics|transport|studio|clinic|mills?)\b")
 _CASE_REF = re.compile(r"CASE-\d{4}-\d{3,}")
 _WORDS = re.compile(r"[a-z]+")
 _IN = {"in", "incoming", "mt", "mtc", "smt", "received", "terminating", "inbound", "term"}
@@ -49,6 +52,8 @@ class Item:
     snippet: str = ""
     latitude: float | None = None
     longitude: float | None = None
+    own_record: bool = False         # the file is the call record of this very phone
+    cash_in: list = field(default_factory=list)  # accounts: [date, amount] paid in as cash
 
     def add(self, row: int) -> None:
         if not self.rows or self.rows[-1] != row:
@@ -74,9 +79,11 @@ class Link:
     days: dict = field(default_factory=dict)
     timed: bool = True
     snippet: str = ""
+    times: list[int] = field(default_factory=list)
+    payments: list = field(default_factory=list)  # [date, amount, cash or None when not stated]
 
-    def add(self, row: int, when: datetime | None = None, timed: bool = False,
-            seconds: int = 0, message: bool = False, amount: float | None = None) -> None:
+    def add(self, row: int, when: datetime | None = None, timed: bool = False, seconds: int = 0,
+            message: bool = False, amount: float | None = None, cash: bool | None = None) -> None:
         self.count += 1
         self.messages += message
         self.seconds += seconds
@@ -86,6 +93,10 @@ class Link:
         if when is None:
             return
         self.timed = self.timed and timed
+        if timed and len(self.times) < MAX_ROW_REFS:
+            self.times.append(int((when - EPOCH).total_seconds() // 60))
+        if amount and len(self.payments) < MAX_ROW_REFS:
+            self.payments.append([when.date().isoformat(), amount, cash])
         day = self.days.setdefault(when.date().isoformat(), {
             "first": when, "last": when, "count": 0, "messages": 0, "seconds": 0, "amount": 0.0,
             "timed": timed})
@@ -148,6 +159,12 @@ _KIND_OF_LINK = {"CALLED": "calls", "MESSAGED": "calls", "TRANSFERRED_TO": "tran
 
 
 # -------------------------------------------------------------------- reading
+
+def account_in_title(table: Table) -> str | None:
+    """The number in "Statement of Account No 5010..." above the table."""
+    found = {m for line in table.title for m in identifiers.RE_ACCOUNT_NAMED.findall(line)}
+    return next(iter(found)) if len(found) == 1 else None
+
 
 def phone_in_title(table: Table) -> str | None:
     """The number in "Call details of Mobile No 98..." above the table."""
@@ -272,9 +289,14 @@ class _Reader:
                 people = [named("person")]
                 phones = [phone("phone", i) for i in several.get("phone", [])]
             elif kind == "transfers":
-                self._transfer(at, row, cell, account, named, snippet, facts)
+                self._transfer(at, row, cell, account, named, snippet, facts, self._cash(several, cells, columns))
                 people = [named("person")]
                 phones = [phone("phone", i) for i in several.get("phone", [])]
+            elif kind == "statement":
+                self._statement(table, at, row, cell, account, snippet, facts, several, cells)
+                people, phones = [named("person")], []
+                self.link(people[0], "OWNS", account("account"), row, "", snippet,
+                          "rule:column_pair_person_account", 0.85)
             else:
                 people = [named(r) for r in ("person", "from_name", "to_name") if r in at]
                 phones = self._phones(several, cells, phone)
@@ -391,10 +413,40 @@ class _Reader:
         if a and b:
             self.link(a, "CALLED", b, row, "", snippet, "rule:column_pair_cdr", 0.90, message=message,
                       seconds=0 if message else parse_seconds(cell("duration"), minutes), **facts)
+        if owner and subject != "caller":
+            self.items[owner].own_record = True
         self.link(owner, "LOCATED_AT", place, row, "", snippet, "rule:phone_at_tower",
                   0.85 if subject != "caller" else 0.75, **facts)
 
-    def _transfer(self, at, row, cell, account, named, snippet, facts) -> None:
+    @staticmethod
+    def _cash(several, cells, columns) -> bool | None:
+        """Whether the row says that it was cash; None when the file has no
+        column that would say so."""
+        texts = [cells[i].lower() for i in several.get("payment_mode", []) if i < len(cells)]
+        if any(re.search(r"\bcash\b|\bcdm\b", t) for t in texts):
+            return True
+        modes = any(re.search(r"mode|channel|instrument", columns[i].lower()) for i in several.get("payment_mode", []))
+        return False if modes and any(texts) else None
+
+    def _statement(self, table, at, row, cell, account, snippet, facts, several, cells) -> None:
+        """A bank statement: one account, money in and out. The other side is
+        known only when the description holds a UPI id or an account number."""
+        own = account("account") if "account" in at else self.item(
+            "account", account_in_title(table), row, "title", snippet, "pattern:account", 0.95)
+        paid, received = parse_amount(cell("debit")), parse_amount(cell("credit"))
+        amount = parse_amount(cell("amount")) or paid or received
+        came_in = bool(received and not paid) or cell("debit_credit").strip().lower().startswith(("c", "deposit"))
+        cash = self._cash(several, cells, table.columns)
+        if own and came_in and cash and amount and facts["when"] and len(self.items[own].cash_in) < MAX_ROW_REFS:
+            self.items[own].cash_in.append([facts["when"].date().isoformat(), amount])
+        text = " ".join(cells[i] for i in several.get("payment_mode", []) if i < len(cells))
+        other = re.search(r"[\w.+-]{2,}@[A-Za-z][A-Za-z.]*", text)
+        if own and other:
+            them = self.item("account", other.group(0).lower(), row, "description", snippet, "pattern:upi_id", 0.85)
+            a, b = (them, own) if came_in else (own, them)
+            self.link(a, "TRANSFERRED_TO", b, row, "", snippet, "rule:statement_upi", 0.85, amount=amount, cash=False, **facts)
+
+    def _transfer(self, at, row, cell, account, named, snippet, facts, cash) -> None:
         if "from_account" in at:
             a, b = account("from_account"), account("to_account")
         else:
@@ -407,7 +459,8 @@ class _Reader:
             sign = cell("debit_credit").strip().lower()
             if (received and not paid) or sign.startswith(("c", "deposit")):
                 a, b = b, a
-        self.link(a, "TRANSFERRED_TO", b, row, "", snippet, "rule:column_pair_transfer", 0.90, amount=amount, **facts)
+        self.link(a, "TRANSFERRED_TO", b, row, "", snippet, "rule:column_pair_transfer", 0.90, amount=amount, cash=cash,
+                  **facts)
 
 
 def _coordinates(lat: str, lon: str, both: str) -> tuple[float | None, float | None]:
@@ -453,6 +506,7 @@ def _details(link: Link) -> dict:
         "amount": round(link.amount, 2), "timed": link.timed, "rows": link.rows,
         "first": days[0]["first"].isoformat() if days else None,
         "last": max(d["last"] for d in days).isoformat() if days else None,
+        **({"times": link.times} if link.times else {}), **({"payments": link.payments} if link.payments else {}),
         "days": [{**d, "first": d["first"].isoformat(), "last": d["last"].isoformat(),
                   "amount": round(d["amount"], 2)} for d in days],
     }
@@ -466,7 +520,7 @@ def extract(tables: list[Table], chosen: dict | None, document_id: int):
     sheets = []
     for index, table in enumerate(tables):
         understand(table, (chosen or {}).get(str(index)))
-        kind = kind_of(table.roles, phone_in_title(table))
+        kind = kind_of(table.roles, phone_in_title(table), account_in_title(table))
         reader.offset = index * SHEET
         notes = reader.read(table, kind) if kind else []
         sheets.append({
@@ -483,7 +537,8 @@ def extract(tables: list[Table], chosen: dict | None, document_id: int):
         type=i.type, name=i.name, confidence=i.confidence, method=i.method,
         source=source(i.rows, i.snippet, column=i.column, value=i.name),
         details={"count": i.count, "rows": i.rows,
-                 **({"latitude": i.latitude, "longitude": i.longitude} if i.latitude is not None else {})},
+                 **({"latitude": i.latitude, "longitude": i.longitude} if i.latitude is not None else {}),
+                 **({"own_record": True} if i.own_record else {}), **({"cash_in": i.cash_in} if i.cash_in else {})},
     ) for i in reader.items.values()]
 
     relationships = []

@@ -367,14 +367,6 @@ def validate_upload(upload: UploadFile, max_bytes: int) -> ValidatedUpload:
                 raise DocumentInvalidError(
                     "File appears to be binary, not a text document.",
                     code="DOCUMENT_INVALID")
-        else:
-            text = data.decode("utf-8")
-            if ext == ".csv":
-                stripped = text.lstrip("\ufeff").splitlines()
-                if not stripped or "," not in (stripped[0] or ""):
-                    raise DocumentInvalidError(
-                        "CSV file has no header row with columns.",
-                        code="DOCUMENT_INVALID")
 
     mime = (upload.content_type or "").lower() or None
     allowed = SUPPORTED_MIME[ext]

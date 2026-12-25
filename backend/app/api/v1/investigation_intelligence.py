@@ -61,8 +61,14 @@ def investigate_analyze(case_id: int,
                         current: CurrentUser = Depends(
                             require_roles("INVESTIGATOR", "SUPERVISOR"))):
     case = require_case_access(db, case_id, current)
-    from ...services.case_analysis import analysis_block
+    from datetime import datetime, timezone
+
+    from ...services import case_state_machine
+    from ...services.case_analysis import analysis_block, remember_run
+    case_state_machine.require_open(db, case)
+    started = datetime.now(timezone.utc)
     out = svc.run_analysis(db, case, current)
+    remember_run(db, case, current, out, started)
     out["analysis"] = analysis_block(db, case)
     return out
 
@@ -74,39 +80,16 @@ def investigate_status(case_id: int,
                        db: Session = Depends(get_db_checked),
                        current: CurrentUser = Depends(get_current_user)):
     case = require_case_access(db, case_id, current)
-    data = load_stage4_data(db, case.id)
-    version = compute_stage4_version(data)
-    all_findings = svc._stage4_findings(db, case.id)
-    current_rows = [f for f in all_findings if f.graph_version == version]
-    stale_rows = [f for f in all_findings if f.graph_version != version]
-    analyzed = bool(current_rows)
-    insufficient = not (data.entities and data.relationships)
-    if insufficient:
-        state = "insufficient"
-        reason = ("No confirmed entities/relationships in this case — "
-                  "analysis needs confirmed graph data.")
-    elif analyzed:
-        state = "up-to-date"
-        reason = (f"{len(current_rows)} finding(s) for the current "
-                  f"confirmed-data snapshot {version}."
-                  + (f" {len(stale_rows)} finding(s) from earlier "
-                     "snapshots are kept as stale." if stale_rows else ""))
-    elif stale_rows:
-        state = "stale"
-        reason = (f"Confirmed data changed since the last analysis "
-                  f"({len(stale_rows)} stale finding(s) kept) — "
-                  "re-analyze to refresh.")
-    else:
-        state = "not-analyzed"
-        reason = "No investigation analysis has been run for this case."
+    from ...services.case_analysis import _stage4_state
+    st = _stage4_state(db, case)
+    data = st["data"]
     return InvestigationStatus(
-        case_id=case.id, state=state, graph_version=version,
-        analyzed=analyzed, reason=reason,
-        current_findings=len(current_rows),
-        stale_findings=sum(1 for f in all_findings
-                           if f.graph_version != version),
+        case_id=case.id, state=st["state"], graph_version=st["graph_version"],
+        analyzed=st["analyzed"], reason=st["reason"],
+        current_findings=st["current_findings"],
+        stale_findings=st["stale_findings"],
         hypotheses=len(svc._stage4_hypotheses(db, case.id)),
-        insufficient=insufficient,
+        insufficient=st["insufficient"],
         timeline={
             "events_total": len(data.events),
             "events_with_timestamp": len(data.dated_events),
@@ -157,6 +140,21 @@ def investigate_contradictions(case_id: int,
     case = require_case_access(db, case_id, current)
     from ...services.case_analysis import analysis_block
     out = svc.list_findings_by_type(db, case, "CONTRADICTION",
+                                    include_stale=include_stale)
+    out["analysis"] = analysis_block(db, case)
+    return out
+
+
+@router.get("/cases/{case_id}/investigation/patterns",
+            response_model=InvestigationFindings,
+            summary="Suspicious patterns in call, tower and bank records")
+def investigate_patterns(case_id: int,
+                         include_stale: bool = Query(default=True),
+                         db: Session = Depends(get_db_checked),
+                         current: CurrentUser = Depends(get_current_user)):
+    case = require_case_access(db, case_id, current)
+    from ...services.case_analysis import analysis_block
+    out = svc.list_findings_by_type(db, case, "SUSPICIOUS_PATTERN",
                                     include_stale=include_stale)
     out["analysis"] = analysis_block(db, case)
     return out

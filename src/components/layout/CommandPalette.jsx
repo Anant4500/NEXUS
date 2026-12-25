@@ -4,6 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
   Briefcase,
+  Clock,
+  FileText,
   Share2,
   FolderOpen,
   MapPin,
@@ -35,10 +37,11 @@ export function openCommandPalette() {
 const RESULT_GROUPS = [
   { key: 'case', label: 'Cases', icon: Briefcase },
   { key: 'entity', label: 'Entities', icon: Share2 },
+  { key: 'candidate', label: 'Not reviewed yet', icon: Clock },
+  { key: 'document', label: 'Files', icon: FileText },
   { key: 'evidence', label: 'Evidence', icon: FolderOpen },
-  { key: 'document', label: 'Documents', icon: FolderOpen },
   { key: 'relationship', label: 'Relationships', icon: Link2 },
-  { key: 'finding', label: 'Graph Findings', icon: Radar },
+  { key: 'finding', label: 'Findings', icon: Radar },
   { key: 'hypothesis', label: 'Hypotheses', icon: Radar },
   { key: 'location', label: 'Locations', icon: MapPin },
 ];
@@ -253,7 +256,7 @@ export function CommandPalette() {
         aria-hidden
       />
 
-      <div className="animate-rise absolute left-1/2 top-[12vh] w-[min(94vw,640px)] -translate-x-1/2">
+      <div className="animate-rise absolute inset-x-0 top-[12vh] mx-auto w-[min(94vw,640px)]">
         <div className="overflow-hidden rounded-xl border border-line bg-surface-raised shadow-overlay">
           {/* Field */}
           <div className="flex items-center gap-3 border-b border-line-soft px-4">
@@ -267,7 +270,7 @@ export function CommandPalette() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={onKeyDown}
-              placeholder="Search cases, entities, evidence — or jump to a page"
+              placeholder="Name, phone, vehicle, account, or words in a file"
               aria-label="Search or jump to"
               className="h-14 flex-1 bg-transparent text-[15px] text-navy-900 outline-none placeholder:text-navy-300"
             />
@@ -331,7 +334,7 @@ export function CommandPalette() {
                 <SearchX className="h-5 w-5 text-navy-300" aria-hidden />
                 <p className="mt-2.5 text-[13px] font-medium text-navy-700">No match for “{term}”</p>
                 <p className="mt-0.5 text-[12px] text-navy-400">
-                  Search covers cases, entities, evidence, documents, locations and relationships.
+                  Try part of the name or number. All words have to match.
                 </p>
               </div>
             )}

@@ -35,6 +35,15 @@ export const FINDING_TYPE_META = {
   TIMELINE_INSIGHT: { label: 'Timeline', variant: 'info' },
   GEO_INSIGHT: { label: 'Geospatial', variant: 'teal' },
   INVESTIGATION_GAP: { label: 'Investigation gap', variant: 'warning' },
+  SUSPICIOUS_PATTERN: { label: 'Pattern', variant: 'danger' },
+};
+
+export const PATTERN_LABEL = {
+  SHORT_LIVED_PHONE: 'Throwaway phone',
+  MONEY_CIRCLE: 'Money circle',
+  SPLIT_PAYMENTS: 'Split payments',
+  SEEN_TOGETHER: 'Seen together',
+  UNUSUAL_DAY: 'Unusual day',
 };
 
 export function findingTypeMeta(type) {
@@ -83,7 +92,8 @@ export function FindingRow({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={meta.variant}>{meta.label}</Badge>
+            <Badge variant={meta.variant}>{PATTERN_LABEL[finding.details?.pattern_type] || meta.label}</Badge>
+            {finding.details?.pattern_type && finding.details.severity === 'HIGH' && <Badge variant="warning">Look at this first</Badge>}
             {finding.stale && <Badge variant="warning">Stale — data changed</Badge>}
             {finding.status !== 'ACTIVE' && (
               <Badge variant={finding.status === 'REVIEWED' ? 'success' : 'danger'}>

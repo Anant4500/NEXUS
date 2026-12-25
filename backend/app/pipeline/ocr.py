@@ -23,6 +23,7 @@ Installing Hindi, Marathi and Urdu support:
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, asdict
@@ -127,6 +128,9 @@ def _ocr_image(img, langs: str, label: str) -> OcrResult:
     confs = [int(c) for c in data.get("conf", []) if str(c).lstrip("-").isdigit()
              and int(c) >= 0]
     mean = round(sum(confs) / len(confs) / 100, 3) if confs else 0.0
+    # Urdu text comes with invisible left/right marks that would hide numbers
+    # and dates from every search.
+    text = re.sub("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", text)
     return OcrResult(label, text.strip(), mean, langs, "tesseract", True)
 
 

@@ -71,7 +71,8 @@ class TestCases:
         numbers = {c["case_number"] for c in r.json()}
         assert {"CASE-2026-001", "CASE-2026-002", "CASE-2026-003"} <= numbers
         for item in r.json():
-            if not item["case_number"].startswith(("CASE-2026-0", "CASE-DEMO")):
+            if not (item["case_number"].startswith("CASE-DEMO") or item["case_number"] in {
+                    "CASE-2026-001", "CASE-2026-002", "CASE-2026-003", "CASE-2026-021"}):
                 continue   # made by another test
             assert item["is_synthetic"] is True
             # the stage-4 smoke-verification demo case is intentionally

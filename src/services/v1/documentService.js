@@ -37,6 +37,11 @@ export function getExtraction(documentId) {
   return request('get', `/documents/${documentId}/extraction`);
 }
 
+/** Address of the file exactly as it was uploaded. */
+export function originalUrl(caseId, documentId) {
+  return `/api/v1/cases/${caseId}/documents/${documentId}/download`;
+}
+
 /** How a CSV or Excel file was read: sheets, column meanings, first rows. */
 export function getTable(documentId) {
   return request('get', `/documents/${documentId}/table`);

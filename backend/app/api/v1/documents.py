@@ -77,6 +77,13 @@ def upload_document(case_id: int,
 
 # ------------------------------------------------------------------- detail
 
+# How a file is sent to the browser. The type comes from the checked file
+# ending, never from what the uploader claimed. Only kinds that a browser shows
+# safely are opened in it; the rest is saved.
+_SHOWN = {"pdf": "application/pdf", "txt": "text/plain; charset=utf-8", "png": "image/png",
+          "jpg": "image/jpeg", "jpeg": "image/jpeg"}
+
+
 def _detail_fields(db: Session, doc) -> dict:
     case = doc.case
     return repo.document_out_fields(db, case, doc)
@@ -111,13 +118,15 @@ def download_document(case_id: int, document_id: int,
         not_found("DOCUMENT_FILE_MISSING", "Stored document file is missing.")
     safe_filename = urllib.parse.quote(doc.filename)
     headers = {
-        "Content-Disposition": f"inline; filename*=UTF-8''{safe_filename}",
+        "Content-Disposition": f"{'inline' if doc.file_type in _SHOWN else 'attachment'}; "
+                               f"filename*=UTF-8''{safe_filename}",
+        "X-Content-Type-Options": "nosniff",
     }
     if doc.file_size:
         headers["Content-Length"] = str(doc.file_size)
     return StreamingResponse(
         stream,
-        media_type=doc.mime_type or "application/octet-stream",
+        media_type=_SHOWN.get(doc.file_type, "application/octet-stream"),
         headers=headers,
     )
 

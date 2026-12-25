@@ -77,7 +77,7 @@ const {
   InvestigationEvidenceImpactPanel, EvidenceImpactBody,
   InvestigationTimelinePanel, TimelineBody,
   InvestigationGeospatialPanel, GeospatialBody,
-  InvestigationGapsPanel, GapsBody,
+  InvestigationGapsPanel, GapsBody, PatternsBody,
 } = await load('/src/components/cases/InvestigationPanels.jsx');
 const { GraphFindingsPanel, FindingsBody } = await load('/src/components/cases/GraphFindingsPanel.jsx');
 const { PathExplorer, PathResult } = await load('/src/components/cases/PathExplorer.jsx');
@@ -322,6 +322,8 @@ const cases = [
   ['Geospatial intelligence (results + observations)', h(wrap, h(GeospatialBody, { loading: false, data: SAMPLE_GEO, error: null, onRetry: noop, analyzed: true, insufficient: false }))],
   ['Geospatial (insufficient location data)', h(wrap, h(GeospatialBody, { loading: false, data: SAMPLE_GEO_INSUFFICIENT, error: null, onRetry: noop, analyzed: true, insufficient: false }))],
   ['Investigation gaps (render)', h(wrap, h(GapsBody, { loading: false, data: { current_findings: [SAMPLE_GAP_FINDING], stale_findings: [] }, error: null, onRetry: noop, analyzed: true, insufficient: false, onHighlight: noop, onToast: noop, onChanged: noop }))],
+  ['Suspicious patterns (render)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [{ ...SAMPLE_GAP_FINDING, finding_type: 'SUSPICIOUS_PATTERN', details: { pattern_type: 'MONEY_CIRCLE', severity: 'HIGH' } }] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],
+  ['Suspicious patterns (none found)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],
   ['Graph highlighting (highlightIds mechanism, reused)', h(wrap, h(NetworkGraph, { entities: [
     { id: 1, name: 'Aarav Mehta', type: 'person', resolution: 'unverified', connections: 2, apiType: 'person', aliases: [] },
     { id: 2, name: 'Rohan Deshmukh', type: 'person', resolution: 'unverified', connections: 1, apiType: 'person', aliases: [] },

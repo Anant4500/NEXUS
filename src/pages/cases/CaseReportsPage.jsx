@@ -19,6 +19,7 @@ import { useToast } from '@/context/ToastContext';
 import { EditOnly } from '@/components/cases/EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, investigationService } from '@/services/v1';
+import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
 import { formatDateTime } from '@/lib/utils';
 
@@ -70,11 +71,8 @@ export function CaseReportsPage() {
     setRunning(true);
     try {
       const res = await analysisService.runCaseAnalysis(c.id);
-      if (res.status === 'completed') {
-        toast.success(`Analysis complete — ${res.findings_count} finding(s).`);
-      } else {
-        toast.info(res.reason || res.status);
-      }
+      const { kind, text } = describeRun(res);
+      toast[kind](text);
       setReloadKey((k) => k + 1);
     } catch (err) {
       toast.error(err.message || 'Analysis run failed.');

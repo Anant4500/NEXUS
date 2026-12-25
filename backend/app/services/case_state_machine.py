@@ -1,38 +1,30 @@
-"""Stage 7 — the case lifecycle state machine.
+"""Where a case stands: its workflow state.
 
-Nine states, one deterministic transition table:
+    DRAFT                nothing accepted and nothing to review
+    UPLOADING            files have arrived and wait to be read
+    PROCESSING           files are being read
+    REVIEW_REQUIRED      found items wait for a decision
+    READY_FOR_ANALYSIS   there is accepted data that was not analysed yet
+    ANALYZING            the analysis is running
+    ANALYSIS_COMPLETE    the analysis covers all accepted data
+    STALE                new files arrived after the analysis
+    CLOSED               the case is closed
 
-    DRAFT -> UPLOADING -> PROCESSING -> REVIEW_REQUIRED
-          -> READY_FOR_ANALYSIS -> ANALYZING -> ANALYSIS_COMPLETE
+The state *describes* the case; it does not hold the team back. People upload
+while others review, and may analyse what is accepted so far at any time. So
+after every step the state is worked out again from what is in the case
+(``case_processing.settle``), and only CLOSED is final.
 
-After the case has been analyzed, a new upload takes it
-
-    ANALYSIS_COMPLETE -> STALE -> PROCESSING -> ... -> ANALYSIS_COMPLETE
-
-and any state can be moved to the terminal administrative state
-``CLOSED`` (supervisor action). ``OPEN`` is NOT a workflow state — it is
-the pre-existing administrative ``Case.status`` (OPEN/ACTIVE/ON_HOLD/…)
-and the two fields stay independent on purpose.
-
-Rules:
-
-* The machine is **event-driven and guarded**: ``transition()`` checks
-  the transition table and raises ``INVALID_STATE_TRANSITION`` (409) on
-  anything not allowed — invalid states are never stored.
-* Transitions are **idempotent**: re-applying the current state is a no-op
-  (processing finishes twice, a queue empties twice — no error).
-* The services that observe the real events (upload, processing
-  completion, review decisions, analysis run) call ``transition`` —
-  the state always mirrors what actually happened in the database.
+``OPEN`` is not a workflow state. It belongs to ``Case.status``, which is
+independent (OPEN / ACTIVE / ON_HOLD / ...).
 """
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.errors import ApiError
 from ..models import Case
-
-# ------------------------------------------------------------------- states
 
 DRAFT = "DRAFT"
 UPLOADING = "UPLOADING"
@@ -49,70 +41,40 @@ ALL_STATES = (
     ANALYZING, ANALYSIS_COMPLETE, STALE, CLOSED,
 )
 
-# the documented happy path, for display + tests
+# the usual order, for display
 HAPPY_PATH = (
     DRAFT, UPLOADING, PROCESSING, REVIEW_REQUIRED, READY_FOR_ANALYSIS,
     ANALYZING, ANALYSIS_COMPLETE,
 )
 
-# allowed transitions (from -> set of to). CLOSED is reachable from
-# anywhere; everything else is strictly the documented flow.
-_TRANSITIONS: dict[str, frozenset[str]] = {
-    DRAFT: frozenset({UPLOADING, CLOSED}),
-    UPLOADING: frozenset({PROCESSING, DRAFT, CLOSED}),
-    PROCESSING: frozenset({REVIEW_REQUIRED, READY_FOR_ANALYSIS, DRAFT, CLOSED}),
-    # a new upload while candidates are pending (or the case is ready)
-    # sends the case back through processing for the new document
-    REVIEW_REQUIRED: frozenset({REVIEW_REQUIRED, READY_FOR_ANALYSIS,
-                                PROCESSING, CLOSED}),
-    READY_FOR_ANALYSIS: frozenset({ANALYZING, STALE, PROCESSING, CLOSED}),
-    ANALYZING: frozenset({ANALYSIS_COMPLETE, READY_FOR_ANALYSIS, CLOSED}),
-    ANALYSIS_COMPLETE: frozenset({STALE, CLOSED}),
-    # stale by a new upload -> process it; stale by new confirmations
-    # (data moved on) -> recalculate directly
-    STALE: frozenset({PROCESSING, ANALYZING, CLOSED}),
-    CLOSED: frozenset(),
-}
-
 
 def allowed_next(state: str) -> tuple[str, ...]:
-    """The states ``state`` may legally move to (stable tuple)."""
-    return tuple(sorted(_TRANSITIONS.get(state, frozenset())))
+    """The states ``state`` may move to: any other, unless the case is closed."""
+    return () if state == CLOSED else tuple(sorted(set(ALL_STATES) - {state}))
 
 
-def is_valid_transition(src: str, dst: str) -> bool:
-    if src == dst:
-        return True  # idempotent re-application
-    return dst in _TRANSITIONS.get(src, frozenset())
+def read_state(db: Session, case: Case) -> str:
+    """The stored state, straight from the database. A long session may hold
+    an old copy of the case, and another worker may have moved it."""
+    return db.execute(select(Case.workflow_state).where(Case.id == case.id)).scalar_one_or_none() \
+        or case.workflow_state or DRAFT
 
 
-def transition(db: Session, case: Case, dst: str,
-               audit: bool = True) -> str:
-    """Move ``case.workflow_state`` to ``dst`` if the transition is legal.
+def require_open(db: Session, case: Case) -> None:
+    if read_state(db, case) == CLOSED:
+        raise ApiError("CASE_CLOSED", "This case is closed.", 409)
 
-    Raises ``ApiError(INVALID_STATE_TRANSITION, 409)`` for anything the
-    table does not allow. An idempotent re-application (dst == current)
-    commits nothing and returns the state.
-    """
+
+def transition(db: Session, case: Case, dst: str, audit: bool = True) -> str:
+    """Store a new state. Moving to the current state does nothing."""
     if dst not in ALL_STATES:
         raise ApiError("UNKNOWN_STATE", f"Unknown workflow state: {dst!r}", 409)
-    # Re-read the current state from the database. Callers may hold a
-    # stale in-memory Case (long-lived sessions run with
-    # ``expire_on_commit=False``) and another worker may have moved the
-    # case concurrently — the database row is the only trustworthy
-    # source for the guard.
-    from sqlalchemy import select
-    fresh = db.execute(
-        select(Case.workflow_state).where(Case.id == case.id)
-    ).scalar_one_or_none()
-    src = (fresh if fresh is not None else case.workflow_state) or DRAFT
+    src = read_state(db, case)
     if src == dst:
+        case.workflow_state = dst
         return src
-    if not is_valid_transition(src, dst):
-        raise ApiError(
-            "INVALID_STATE_TRANSITION",
-            f"Case is in state {src}; transition to {dst} is not allowed "
-            f"(allowed: {', '.join(allowed_next(src)) or 'none — closed'})", 409)
+    if src == CLOSED:
+        raise ApiError("CASE_CLOSED", "This case is closed.", 409)
     case.workflow_state = dst
     if audit:
         from .auth_service import record_audit
@@ -120,12 +82,3 @@ def transition(db: Session, case: Case, dst: str,
                      metadata={"from": src, "to": dst})
         db.commit()
     return dst
-
-
-def require_state(case: Case, *states: str) -> None:
-    """409 unless the case is in one of ``states``."""
-    if case.workflow_state not in states:
-        raise ApiError(
-            "WRONG_WORKFLOW_STATE",
-            f"Case is in state {case.workflow_state}; this action needs one "
-            f"of {', '.join(states)}", 409)

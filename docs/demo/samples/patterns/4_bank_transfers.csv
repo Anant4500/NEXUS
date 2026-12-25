@@ -1,0 +1,5 @@
+Date,From Account,From Name,To Account,To Name,Amount (INR),Mode
+02/07/2026,50100700000001,Vikrant Lokhande,50100700000002,Meghdoot Traders,240000,NEFT
+05/07/2026,50100700000002,Meghdoot Traders,50100700000003,Kesar Enterprises,232000,RTGS
+08/07/2026,50100700000003,Kesar Enterprises,50100700000001,Vikrant Lokhande,225000,NEFT
+11/07/2026,50100700000002,Meghdoot Traders,50100700000009,Anand Stationers,18000,UPI

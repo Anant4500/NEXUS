@@ -186,14 +186,14 @@ class TestMultilingualExtraction:
     def test_marathi_unknown_name(self):
         res = self._extract("सुनिल देशमुख पुण्यात होते.")
         names = {e.name for e in res.entities}
-        assert "Sunil Deshamukh" in names
+        assert "Sunil Deshmukh" in names
 
     def test_urdu_unknown_name(self):
         res = self._extract("میں نے احمد علی کو پونہ میں دیکھا۔ "
                             "2026-08-14 21:10")
         names = {e.name for e in res.entities}
-        assert "Ahmd Ali" in names
-        ali = next(e for e in res.entities if e.name == "Ahmd Ali")
+        assert "Ahmad Ali" in names
+        ali = next(e for e in res.entities if e.name == "Ahmad Ali")
         assert any("احمد علی" in (a or "") for a in (ali.aliases or []))
 
     def test_urdu_no_spurious_name_windows(self):
@@ -202,13 +202,13 @@ class TestMultilingualExtraction:
         res = self._extract("میں نے احمد علی کو پونہ میں دیکھا۔ "
                             "2026-08-14 21:10")
         person_names = {e.name for e in res.entities if e.type == "person"}
-        assert person_names == {"Ahmd Ali"}
+        assert person_names == {"Ahmad Ali"}
 
     def test_marathi_two_names(self):
         res = self._extract("सुनिल देशमुख आणि नगेश पवार नागपूर")
         names = {e.name for e in res.entities}
-        assert "Sunil Deshamukh" in names
-        assert "Nagesh Pavar" in names
+        assert "Sunil Deshmukh" in names
+        assert "Nagesh Pawar" in names
 
 
 # --------------------------------------------------------------------- API

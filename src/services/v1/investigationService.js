@@ -8,11 +8,6 @@
  */
 import { request } from './client';
 
-/** Run the full investigation analysis (idempotent per data version). */
-export function analyzeInvestigation(caseId) {
-  return request('post', `/cases/${caseId}/investigation/analyze`, {});
-}
-
 /** Analysis state: not-analyzed / up-to-date / stale / insufficient. */
 export function getInvestigationStatus(caseId) {
   return request('get', `/cases/${caseId}/investigation/status`);
@@ -37,6 +32,11 @@ export function listContradictions(caseId, { includeStale = true } = {}) {
   return request('get', `/cases/${caseId}/investigation/contradictions`, null, {
     params: { include_stale: includeStale },
   });
+}
+
+/** Suspicious patterns in call, tower and bank records. */
+export function listPatterns(caseId) {
+  return request('get', `/cases/${caseId}/investigation/patterns`);
 }
 
 /** Potential investigation gaps only. */

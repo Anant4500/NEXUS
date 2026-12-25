@@ -16,6 +16,9 @@ a SHA-256 (16-char prefix) over the case's confirmed
 * claims (stage 5): id, subject id, predicate, object id, normalized
   value, event time, location id
 
+The hash also covers ``RULES``: when the analysis itself learns something
+new, earlier results are out of date although the data did not change.
+
 Any change to any of those confirmed records changes the hash; findings
 and generated hypotheses bound to an older hash are flagged stale (kept,
 never deleted) and re-analysis of unchanged data is idempotent.
@@ -37,6 +40,9 @@ from ..graph_intelligence.graph_builder import (EntityRecord,
                                                 normalize_name)
 from ..graph_intelligence.finding_service import (
     _candidate_id_from_meta, load_accepted_candidates, load_evidence_index)
+
+
+RULES = "2"  # raise when a new kind of finding is added
 
 
 @dataclass(frozen=True)
@@ -166,7 +172,7 @@ def load_stage4_data(db: Session, case_id: int) -> Stage4Data:
 
 def compute_stage4_version(d: Stage4Data) -> str:
     """The documented Stage 4 snapshot hash (see module docstring)."""
-    h = hashlib.sha256()
+    h = hashlib.sha256(f"rules{RULES}\n".encode())
     for e in sorted(d.entities, key=lambda x: x.id):
         h.update(f"e{e.id}|{e.entity_type}|{normalize_name(e.canonical_name)}\n".encode())
     for r in sorted(d.relationships, key=lambda x: x.id):

@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Activity, AlertTriangle, GitBranch, ListChecks, MapPin, Scale,
+  Activity, AlertTriangle, GitBranch, ListChecks, MapPin, Radar, Scale,
   ShieldAlert, Trash2, UserCheck,
 } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -32,7 +32,8 @@ import { Spinner } from '@/components/ui/LoadingState';
 import { EditOnly } from './EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
-import { investigationService } from '@/services/v1';
+import { analysisService, investigationService } from '@/services/v1';
+import { describeRun } from '@/lib/analysisRun';
 import { FindingRow } from '@/components/cases/GraphFindingsPanel';
 
 // ------------------------------------------------------------------- meta
@@ -168,22 +169,14 @@ export function InvestigationStatusPanel({ caseId, analyzing, onAnalyzedChange }
   const runAnalysis = async () => {
     onAnalyzedChange?.('analyzing');
     try {
-      const res = await investigationService.analyzeInvestigation(caseId);
-      toast.success(
-        res.recomputed
-          ? `Investigation analysis complete — ${res.findings.length} finding(s).`
-          : 'Confirmed data unchanged — showing the existing analysis.'
-      );
-      onAnalyzedChange?.('up-to-date');
+      const res = await analysisService.runCaseAnalysis(caseId);
+      const { kind, text } = describeRun(res);
+      toast[kind](text);
+      onAnalyzedChange?.(res.status === 'insufficient' ? 'insufficient' : 'up-to-date');
       setReloadKey((k) => k + 1);
     } catch (err) {
-      if (err.code === 'INSUFFICIENT_CONFIRMED_DATA') {
-        toast.warning('Insufficient confirmed data to analyze this case yet.');
-        onAnalyzedChange?.('insufficient');
-      } else {
-        toast.error(err.message || 'Investigation analysis failed.');
-        onAnalyzedChange?.('error');
-      }
+      toast.error(err.message);
+      onAnalyzedChange?.('error');
       setReloadKey((k) => k + 1);
     }
   };
@@ -270,6 +263,57 @@ export function InvestigationContradictionsPanel({ caseId, reloadKey, analyzed, 
         onHighlight={onHighlight}
         onToast={(m, k) => toast[k]?.(m)}
         onChanged={reload}
+      />
+    </Card>
+  );
+}
+
+// ============================================ suspicious patterns panel
+export function PatternsBody({ loading, data, error, onRetry, analyzed, onHighlight, onToast, onChanged }) {
+  const none = (
+    <EmptyState
+      compact
+      icon={Radar}
+      title={analyzed ? 'No suspicious patterns found' : 'Not analysed yet'}
+      description={
+        analyzed
+          ? 'Checked are phones whose own call record is in the case, phones with tower records, and accounts with payments.'
+          : 'The analysis looks for throwaway phones, money that moves in circles, payments split to stay under a limit, phones that travel together, and unusual days.'
+      }
+    />
+  );
+  return (
+    <PanelBody loading={loading} data={data} error={error} onRetry={onRetry} empty={none}>
+      {data?.current_findings.length ? (
+        <ul className="divide-y divide-line-soft">
+          {data.current_findings.map((f) => (
+            <FindingRow
+              key={f.id} finding={f} onHighlight={onHighlight} onToast={onToast} onChanged={onChanged}
+              reviewFn={investigationService.reviewInvestigationFinding}
+              dismissFn={investigationService.dismissInvestigationFinding}
+            />
+          ))}
+        </ul>
+      ) : none}
+    </PanelBody>
+  );
+}
+
+export function InvestigationPatternsPanel({ caseId, reloadKey, analyzed, onHighlight }) {
+  const toast = useToast();
+  const { data, error, loading, reload } = useCnaResource(
+    useCallback(() => investigationService.listPatterns(caseId), [caseId, reloadKey]),
+    [caseId, reloadKey]
+  );
+  return (
+    <Card>
+      <CardHeader
+        title="Suspicious patterns"
+        subtitle="Found by fixed rules in the call, tower and bank records. Each one is a lead to check, never proof; open it to see the rule and what to rule out."
+      />
+      <PatternsBody
+        loading={loading} data={data} error={error} onRetry={reload} analyzed={analyzed}
+        onHighlight={onHighlight} onToast={(m, k) => toast[k]?.(m)} onChanged={reload}
       />
     </Card>
   );

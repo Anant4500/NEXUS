@@ -1,8 +1,8 @@
 /**
  * Investigation Intelligence page (stage 4).
  *
- * Seven named panels over the case's CONFIRMED data:
- * analysis status & run, contradictions, competing hypotheses,
+ * Eight named panels over the case's CONFIRMED data:
+ * analysis status & run, suspicious patterns, contradictions, competing hypotheses,
  * evidence impact, timeline, geospatial and investigation gaps.
  *
  * The page owns the "analyzed / insufficient" flags (from the status
@@ -22,6 +22,7 @@ import {
   InvestigationGapsPanel,
   InvestigationGeospatialPanel,
   InvestigationHypothesesPanel,
+  InvestigationPatternsPanel,
   InvestigationStatusPanel,
   InvestigationTimelinePanel,
   makeGraphHighlighter,
@@ -70,6 +71,10 @@ export function InvestigationIntelligencePage() {
         caseId={caseId}
         analyzing={analyzing}
         onAnalyzedChange={onAnalyzedChange}
+      />
+
+      <InvestigationPatternsPanel
+        caseId={caseId} reloadKey={reloadKey} analyzed={analyzed} onHighlight={onHighlight}
       />
 
       <div className="grid gap-4 xl:grid-cols-2">

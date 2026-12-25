@@ -17,7 +17,9 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { documentService, V1Error } from '@/services/v1';
-import { formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime } from '@/lib/utils';
+
+const LANGUAGES = { en: 'English', hi: 'Hindi', mr: 'Marathi', ur: 'Urdu' };
 
 const TYPE_VARIANT = {
   person: 'teal', phone: 'info', vehicle: 'violet', location: 'success',
@@ -162,6 +164,8 @@ export function DocumentReviewPage() {
 
   const summary = extraction.summary || {};
   const isTable = ['csv', 'xlsx'].includes(summary.source_type);
+  const isScan = ['png', 'jpg', 'jpeg'].includes(doc.file_type); // browsers cannot show TIFF
+  const original = documentService.originalUrl(doc.case_id, doc.id);
   const nothingToReview =
     candidates.length === 0 && relationships.length === 0 && pendingMatches.length === 0;
 
@@ -178,25 +182,38 @@ export function DocumentReviewPage() {
         />
       )}
 
-      {!isTable && summary.original_text != null && summary.original_text !== '' && (
+      {!isTable && summary.original_text && (
         <Card>
           <div className="border-b border-line px-5 py-4">
-            <h2 className="text-[14px] font-semibold text-navy-900">Original document text</h2>
-            <p className="figure mt-1 text-[11px] text-navy-400">
-              Verbatim content as uploaded — never modified by extraction
-              {summary.language && <> · detected {summary.language}</>}
-              {summary.language_confidence != null && <> · {Math.round(summary.language_confidence * 100)}% confidence</>}
+            <h2 className="text-[14px] font-semibold text-navy-900">
+              {isScan ? 'What was read from the picture' : 'Text of the file'}
+            </h2>
+            <p className="mt-1 text-[12px] text-navy-400">
+              {isScan
+                ? 'Compare names and numbers with the picture before you accept them. Reading a scan can go wrong.'
+                : 'Exactly as uploaded.'}
+              {summary.language && <> Language: {LANGUAGES[summary.language] || summary.language}.</>}
             </p>
           </div>
-          <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words px-5 py-4 font-mono text-[12px] leading-relaxed text-navy-700">
-            {summary.original_text}
-          </pre>
+          <div className={cn('grid', isScan && 'lg:grid-cols-2 lg:divide-x lg:divide-line')}>
+            {isScan && (
+              <a href={original} target="_blank" rel="noreferrer" title="Open the picture in full size" className="block max-h-[420px] overflow-auto p-4">
+                <img src={original} alt={`Original: ${doc.filename}`} className="w-full" />
+              </a>
+            )}
+            <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words px-5 py-4 font-mono text-[12px] leading-relaxed text-navy-700" dir="auto">
+              {summary.original_text}
+            </pre>
+          </div>
         </Card>
       )}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="font-display text-[22px] leading-tight text-navy-900">{doc.filename}</h1>
         <Badge variant="success" dot>processed</Badge>
+        <a href={original} target="_blank" rel="noreferrer" className="text-[12px] font-medium text-accent hover:underline">
+          Open the original file
+        </a>
         <span className="figure text-[11px] text-navy-400">
           {summary.entities} candidates · {summary.relationships} link proposals
           {summary.pending > 0 && <span className="text-amber-600"> · {summary.pending} awaiting review</span>}

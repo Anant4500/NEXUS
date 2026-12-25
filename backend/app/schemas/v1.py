@@ -253,7 +253,7 @@ class DocumentOut(ORMModel):
     language_confidence: float | None = None
     translation_status: str | None = None
     processing_method: str | None = None
-    # Tables: calls | transfers | towers | list | unclear
+    # Tables: calls | transfers | statement | towers | list | unclear
     read_as: str | None = None
     # Stage 7: real processing provenance (no fake progress).
     processing_started_at: datetime | None = None
@@ -414,7 +414,7 @@ class MatchSuggestionOut(ORMModel):
 def _totals(details: dict | None) -> dict | None:
     """The totals of a grouped item. The row numbers can be thousands, so they
     are served page by page from their own address."""
-    return {k: v for k, v in details.items() if k not in ("rows", "days")} if details else None
+    return {k: v for k, v in details.items() if k not in ("rows", "days", "times", "payments", "cash_in")} if details else None
 
 
 class EntityCandidateOut(ORMModel):
@@ -523,7 +523,7 @@ class TableRowOut(BaseModel):
 class SheetOut(BaseModel):
     """What one sheet of a CSV or Excel file was read as."""
     sheet: str | None
-    kind: str | None            # calls | transfers | towers | list
+    kind: str | None            # calls | transfers | statement | towers | list
     rows: int
     header_row: int | None
     columns: list[str]

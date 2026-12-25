@@ -50,6 +50,8 @@ PREVIEW_ROWS = 20  # rows of a table kept for the preview
 
 def upload_document(db: Session, case: Case, current: CurrentUser,
                     upload: UploadFile) -> Document:
+    from . import case_state_machine as sm
+    sm.require_open(db, case)
     settings = get_settings()
     try:
         validated = validate_upload(upload, settings.max_upload_mb * 1024 * 1024)
@@ -105,15 +107,14 @@ def upload_document(db: Session, case: Case, current: CurrentUser,
 
 
 def _upload_state_transition(db: Session, case: Case) -> None:
-    """DRAFT -> UPLOADING on first upload; ANALYSIS_COMPLETE -> STALE on an
-    upload after the case was analyzed (the documented STALE -> PROCESSING
-    -> … path). Any other state keeps its position: the next processing
-    job drives it through PROCESSING."""
+    """Show at once that something arrived: UPLOADING for a new case, STALE for
+    an analysed one. Reading the file settles the state afterwards."""
     from . import case_state_machine as sm
     try:
-        if case.workflow_state == sm.DRAFT:
+        state = sm.read_state(db, case)
+        if state == sm.DRAFT:
             sm.transition(db, case, sm.UPLOADING)
-        elif case.workflow_state == sm.ANALYSIS_COMPLETE:
+        elif state == sm.ANALYSIS_COMPLETE:
             sm.transition(db, case, sm.STALE)
     except Exception as exc:  # noqa: BLE001 — state must never break upload
         db.rollback()
@@ -232,7 +233,7 @@ def process_document(doc_id: int) -> dict:
         # upload auto-process path has no case job to do it)
         try:
             from . import case_processing as _cp
-            _cp.settle_after_document(db, case)
+            _cp.settle(db, case)
         except Exception as exc:  # noqa: BLE001 — never break processing
             db.rollback()
             logger.warning("Post-processing settle failed for case %s: %s",
@@ -438,6 +439,8 @@ def _persist_extraction(db: Session, doc: Document, case: Case, content,
                                 top_k=3)
         if not ranked:
             continue
+        if cand.entity_type == "location" and ranked[0][1] == 1.0:
+            continue  # the same tower or place again: nothing to decide
         rows = []
         for rank, (name, sim, reasons) in enumerate(ranked, start=1):
             existing = next((e for e in case_rows
@@ -624,38 +627,15 @@ def _get_match(db: Session, doc: Document, match_id: int) -> EntityMatchSuggesti
 
 
 def _settle_case_state_after_review(db: Session, case: Case) -> None:
-    """Stage 7: after a review decision, if the case's review queue is now
-    empty, move it REVIEW_REQUIRED -> READY_FOR_ANALYSIS (confirmed data
-    exists) or -> DRAFT (nothing confirmed). Decisions in any other state
-    are no-ops. Never raises: the decision itself is already committed."""
-    from sqlalchemy import func
-    from . import case_state_machine as sm
+    """Update where the case stands after a review decision. Never raises:
+    the decision itself is already saved."""
+    from .case_processing import settle
 
     try:
-        if case.workflow_state != sm.REVIEW_REQUIRED:
-            return
-        def _c(model, *where):
-            q = select(func.count()).select_from(model)
-            for w in where:
-                q = q.where(w)
-            return db.execute(q).scalar_one()
-        pending = _c(EntityCandidate, EntityCandidate.case_id == case.id,
-                     EntityCandidate.status == "PENDING")
-        pending += _c(EntityMatchSuggestion,
-                      EntityMatchSuggestion.case_id == case.id,
-                      EntityMatchSuggestion.status == "PENDING")
-        pending += _c(RelationshipCandidate,
-                      RelationshipCandidate.case_id == case.id,
-                      RelationshipCandidate.status == "PENDING")
-        if pending > 0:
-            return
-        confirmed = _c(Entity, Entity.case_id == case.id) + _c(
-            Relationship, Relationship.case_id == case.id)
-        sm.transition(db, case, sm.READY_FOR_ANALYSIS if confirmed else sm.DRAFT)
+        settle(db, case)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        logger.warning("Post-review state settle failed for case %s: %s",
-                       case.id, exc)
+        logger.warning("Post-review state settle failed for case %s: %s", case.id, exc)
 
 
 def _decide(db: Session, current: CurrentUser, row, status: str,
@@ -727,13 +707,21 @@ def backfill_entity_alias_surface_forms(db: Session, case: Case) -> int:
     return added
 
 
-def _confirmed_entity(db: Session, case: Case, etype: str, name: str) -> Entity:
+def _confirmed_entity(db: Session, case: Case, etype: str, name: str,
+                      not_these: frozenset = frozenset()) -> Entity:
     """Find-or-create the confirmed entity for an accepted candidate
-    (deterministic dedup: case + type + normalized name)."""
+    (deterministic dedup: case + type + normalized name).
+
+    ``not_these`` are entities the investigator said it is *not*. Someone
+    else with the same name gets a letter: "Ramesh Kumar (B)"."""
     name = identifiers.canonical(etype, name)
     target = normalize(name)
+    taken = set()
     for e in _case_entity_rows(db, case):
         if e.entity_type != etype:
+            continue
+        taken.add(normalize(e.canonical_name))
+        if e.id in not_these:
             continue
         names = {normalize(e.canonical_name), normalize(identifiers.canonical(etype, e.canonical_name))}
         for a in (e.meta or {}).get("aliases") or []:
@@ -741,6 +729,9 @@ def _confirmed_entity(db: Session, case: Case, etype: str, name: str) -> Entity:
                 names.add(normalize(a))
         if target in names:
             return e
+    if target in taken:
+        name = next(f"{name[:240]} ({letter})" for letter in "BCDEFGHIJKLMNOPQRSTUVWXYZ"
+                    if normalize(f"{name[:240]} ({letter})") not in taken)
     entity = Entity(case_id=case.id, entity_type=etype, canonical_name=name[:255],
                     meta={"extracted": True})
     db.add(entity)
@@ -918,7 +909,8 @@ def accept_entity_candidate(db: Session, doc: Document, cand: EntityCandidate,
                        {"match_id": pending_match.id})
     case = doc.case
     _decision(db, current, cand, "ACCEPTED")
-    entity = _confirmed_entity(db, case, cand.entity_type, cand.candidate_name)
+    entity = _confirmed_entity(db, case, cand.entity_type, cand.candidate_name,
+                               frozenset(m.existing_entity_id for m in cand.matches if m.status == "REJECTED"))
     # Preserve original-script surface forms (e.g. "राजेश कुमार") so the
     # confirmed entity resolves in every supported script.
     _fold_aliases(entity, cand.aliases or [])
@@ -964,6 +956,9 @@ def reject_entity_candidate(db: Session, doc: Document, cand: EntityCandidate,
             rel.decision_by = current.user.id
             rel.decided_at = datetime.now(timezone.utc)
             rel.decision_note = "endpoint entity rejected"
+    db.execute(update(EntityMatchSuggestion).where(
+        EntityMatchSuggestion.candidate_id == cand.id, EntityMatchSuggestion.status == "PENDING")
+        .values(status="SUPERSEDED", decision_by=current.user.id, decided_at=datetime.now(timezone.utc)))
     db.commit()
     db.refresh(cand)
     record_audit(db, current, "ENTITY_REJECTED", "entity_candidate", str(cand.id),

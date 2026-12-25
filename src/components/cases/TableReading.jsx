@@ -12,6 +12,7 @@ import { documentService } from '@/services/v1';
 export const READ_AS = {
   calls: 'Call list',
   transfers: 'Bank transactions',
+  statement: 'Bank statement',
   towers: 'Tower records',
   list: 'List',
   unclear: 'Columns not recognised',

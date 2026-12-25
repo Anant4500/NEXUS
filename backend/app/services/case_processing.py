@@ -37,7 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.database import SessionLocal
-from ..models import (Case, CaseProcessingJob, Document, DocumentExtraction,
+from ..models import (CaseAnalysisRun, Case, CaseProcessingJob, Document, DocumentExtraction,
                       Entity, EntityCandidate, EntityMatchSuggestion,
                       Relationship, RelationshipCandidate)
 from ..security.rbac import CurrentUser
@@ -276,7 +276,7 @@ def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
         job.error = ("; ".join(failed_names) if failed_names else None)
         db.commit()
 
-        _settle_case_state(db, case)
+        settle(db, case)
         record_audit(db, None, "PROCESSING_JOB_COMPLETED", "case", str(case.id),
                      {"job_id": job.job_id, "processed": n_proc,
                       "failed": n_fail, "retry_failed": retry_failed})
@@ -320,55 +320,36 @@ def _extracted_counts(db: Session, case_id: int) -> dict:
     }
 
 
-def settle_after_document(db: Session, case: Case) -> None:
-    """Drive the lifecycle forward after ONE document finished processing
-    (the upload auto-process path has no case job). Idempotent: a no-op
-    when the case is already past PROCESSING or in a terminal state.
-
-    The case state is re-read from the database (the in-memory ``case``
-    may be stale — this session has been open since the upload), and the
-    settle only happens once every document of the case is in a terminal
-    state, so a mid-batch settle can never get ahead of the documents.
-    """
-    fresh = db.execute(
-        select(Case.workflow_state).where(Case.id == case.id)
-    ).scalar_one()
-    case.workflow_state = fresh
-    if fresh in (sm.UPLOADING, sm.STALE):
-        sm.transition(db, case, sm.PROCESSING)
-    case.workflow_state = db.execute(
-        select(Case.workflow_state).where(Case.id == case.id)
-    ).scalar_one()
-    if case.workflow_state == sm.PROCESSING and _docs_in_flight(db, case.id) == 0:
-        _settle_case_state(db, case)
-
-
-def _settle_case_state(db: Session, case: Case) -> None:
-    """Derive the post-processing workflow state from real counts."""
+def state_of(db: Session, case: Case) -> str:
+    """The workflow state that follows from what is in the case right now."""
     from sqlalchemy import func
-    def _c(model, *where):
-        q = select(func.count()).select_from(model)
-        for w in where:
-            q = q.where(w)
-        return db.execute(q).scalar_one()
 
-    pending = _c(EntityCandidate, EntityCandidate.case_id == case.id,
-                 EntityCandidate.status.in_(("PENDING", "DEFERRED")))
-    pending += _c(RelationshipCandidate, RelationshipCandidate.case_id == case.id,
-                  RelationshipCandidate.status == "PENDING")
-    confirmed = _c(Entity, Entity.case_id == case.id) + _c(
-        Relationship, Relationship.case_id == case.id)
-    docs = db.scalars(select(Document).where(
-        Document.case_id == case.id)).all()
-    if not docs:
-        target = sm.DRAFT
-    elif pending > 0:
-        target = sm.REVIEW_REQUIRED
-    elif confirmed > 0:
-        target = sm.READY_FOR_ANALYSIS
-    else:
-        target = sm.DRAFT
-    sm.transition(db, case, target)
+    def count(model, *where) -> int:
+        return db.scalar(select(func.count()).select_from(model).where(model.case_id == case.id, *where)) or 0
+
+    if _docs_in_flight(db, case.id):
+        return sm.PROCESSING
+    # Items set aside with "Later" do not count: they are not in the queue.
+    if count(EntityCandidate, EntityCandidate.status == "PENDING") or count(
+            RelationshipCandidate, RelationshipCandidate.status == "PENDING"):
+        return sm.REVIEW_REQUIRED
+    if not count(Entity) and not count(Relationship):
+        return sm.DRAFT
+    from .investigation_intelligence.data import compute_stage4_version, load_stage4_data
+    analyzed = db.scalar(
+        select(CaseAnalysisRun.graph_version)
+        .where(CaseAnalysisRun.case_id == case.id, CaseAnalysisRun.status.in_(("COMPLETED", "NO_CHANGES")))
+        .order_by(CaseAnalysisRun.version.desc()).limit(1))
+    if analyzed and analyzed == compute_stage4_version(load_stage4_data(db, case.id)):
+        return sm.ANALYSIS_COMPLETE
+    return sm.READY_FOR_ANALYSIS
+
+
+def settle(db: Session, case: Case) -> None:
+    """Bring the stored state in line with the case. Called after every step:
+    a file was read, items were decided, an analysis ended."""
+    if sm.read_state(db, case) != sm.CLOSED:
+        sm.transition(db, case, state_of(db, case))
 
 
 def latest_job(db: Session, case: Case) -> CaseProcessingJob | None:

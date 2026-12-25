@@ -25,6 +25,7 @@ import { EditOnly, useCanEdit } from '@/components/cases/EditOnly';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, documentService, V1Error } from '@/services/v1';
+import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
 import { cn, formatEvidenceTime } from '@/lib/utils';
 
@@ -117,11 +118,8 @@ export function CaseReviewPage() {
     setRunning(true);
     try {
       const res = await analysisService.runCaseAnalysis(c.id);
-      if (res.status === 'completed') {
-        toast.success(`Analysis complete — ${res.findings_count} finding(s), ${res.hypotheses_count} hypothesis(es).`);
-      } else {
-        toast.info(res.reason || res.status);
-      }
+      const { kind, text } = describeRun(res);
+      toast[kind](text);
       reload();
     } catch (err) {
       toast.error(err.message || 'Analysis run failed.');
@@ -144,21 +142,19 @@ export function CaseReviewPage() {
             {q?.total_pending ?? 0} decision(s) waiting in this case — every row is tied to its source document.
           </p>
         </div>
-        {emptyQueue && (
-          <EditOnly>
-            <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
-              Run intelligence
-            </Button>
-          </EditOnly>
-        )}
+        <EditOnly>
+          <Button variant={emptyQueue ? 'primary' : 'outline'} icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
+            Run analysis
+          </Button>
+        </EditOnly>
       </div>
 
       {emptyQueue && (
         <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-4 py-3">
           <ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
           <p className="text-[12.5px] text-emerald-800">
-            The review queue is empty. Run the intelligence now — it analyzes exactly the confirmed
-            data in this case, and its findings appear on the Intelligence and Reports tabs.
+            Everything is reviewed. Run the analysis now: it uses exactly the accepted data of this
+            case, and its findings appear on the Intelligence and Reports tabs.
           </p>
         </div>
       )}

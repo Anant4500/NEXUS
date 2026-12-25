@@ -26,6 +26,7 @@ from .gap_engine import detect_gaps, METHOD as GAP_METHOD
 from .geospatial_engine import (METHOD as GEO_METHOD, analyze_geospatial)
 from .hypothesis_engine import (METHOD as HYPO_METHOD, score_spec,
                                 generate_hypotheses)
+from .pattern_engine import METHOD as PATTERN_METHOD, detect_patterns
 from .timeline_engine import METHOD as TIMELINE_METHOD, analyze_timeline
 
 CONTRADICTION_METHOD = ("contradiction-engine v2 (R1 min-travel-time at "
@@ -34,7 +35,7 @@ CONTRADICTION_METHOD = ("contradiction-engine v2 (R1 min-travel-time at "
                         "structured claims [stage 5]; confirmed records "
                         "only)")
 STAGE4_FINDING_TYPES = ("CONTRADICTION", "TIMELINE_INSIGHT", "GEO_INSIGHT",
-                        "INVESTIGATION_GAP")
+                        "INVESTIGATION_GAP", "SUSPICIOUS_PATTERN")
 STAGE3_FINDING_TYPES = ("HIDDEN_CONNECTION", "BRIDGE_ENTITY",
                         "CROSS_CASE_CONNECTION", "NETWORK_CLUSTER",
                         "HIGH_CONNECTIVITY")
@@ -43,6 +44,7 @@ FINDING_TYPE_METHOD = {
     "TIMELINE_INSIGHT": TIMELINE_METHOD,
     "GEO_INSIGHT": GEO_METHOD,
     "INVESTIGATION_GAP": GAP_METHOD,
+    "SUSPICIOUS_PATTERN": PATTERN_METHOD,
 }
 
 
@@ -181,6 +183,7 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
         timeline_gap_results = [r for r in timeline_results
                                 if r.timeline_type == "TIMELINE_GAP"]
         gaps = detect_gaps(data, timeline_gap_results)
+        patterns, pattern_meta = detect_patterns(db, data)
 
         # --- persist findings (additive, versioned)
         new_findings: list[GraphFinding] = []
@@ -227,6 +230,16 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
                 involved_entity_ids=g.involved_entity_ids,
                 supporting_relationship_ids=g.supporting_relationship_ids,
                 analysis_method=GAP_METHOD))
+        for p in patterns:
+            new_findings.append(GraphFinding(
+                case_id=case.id, graph_version=version,
+                finding_type="SUSPICIOUS_PATTERN", title=p.title[:255],
+                summary=p.summary, explanation=p.explanation,
+                details={"pattern_type": p.kind, "severity": p.severity, **p.details},
+                involved_entity_ids=p.entity_ids,
+                supporting_relationship_ids=p.relationship_ids,
+                supporting_evidence_ids=p.evidence_ids,
+                analysis_method=PATTERN_METHOD))
         for row in new_findings:
             db.add(row)
         db.flush()  # ids for the hypothesis linkage
@@ -346,6 +359,7 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
         "timeline": timeline_meta,
         "geospatial": geo_meta,
         "contradictions": {"insufficient_pairs": contradiction_insufficient},
+        "patterns": pattern_meta,
     }
     return payload
 

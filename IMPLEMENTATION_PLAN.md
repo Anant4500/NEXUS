@@ -28,8 +28,8 @@ NEXUS is a shared workspace for criminal investigations.
 | Read call and phone lists | **Works** since step 5, also bank and tower files | Done |
 | Review what was found | **Works** since step 5. Calls are grouped, and a list can be accepted in one step | Done |
 | Graph | **Works** since step 5. Until then no case ever showed its graph: the boxes stayed invisible | Done |
-| Run analysis | **Fails** on cases that are not in exactly the expected state | Step 6 |
-| Search | **No longer crashes** since step 4. Step 6 checks how good the results are | Step 6 |
+| Run analysis | **Works** at any point in a case since step 6 | Done |
+| Search | **Works** since step 6, also inside files and in every way of writing a number or name | Done |
 | Investigation report | On screen only. There is no file to download or print | Step 7 |
 
 ### How call and phone lists were read before step 5
@@ -122,15 +122,20 @@ Built for a public website from the start:
 
 **Result:** checked in the browser with a call list, an Excel file with two sheets, a file with unknown columns and a scan, up to the graph, map and timeline.
 
-### Step 6: Case workflow and search
+### Step 6: Case workflow and search ✅ Done
 
-- Run analysis whenever the case has accepted data, including on the demo cases.
-- **Names in running text:** find people named in FIRs and statements more reliably. Today a new name is found only in phrases such as "named ..." or "registered to ...".
-- **Suspicious patterns:** look for possible burner phones, money moving in circles, and deposits split to stay under a limit in real cases. The code exists, but it has only ever run on built-in sample data.
-- Allow new uploads and processing after an analysis, and handle a case where everything was rejected.
-- Check search across people, phones, documents and cases, and improve weak results. The crash itself was fixed in step 4.
+- **Analysis at any time.** It uses whatever is accepted so far, also while other items still wait, after new uploads, and on the demo cases. Both analysis buttons now do the same, including the network part.
+- **The case state follows the facts.** Uploading after an analysis, rejecting everything, or setting items aside no longer leaves a case stuck. A closed case takes nothing more.
+- **Suspicious patterns** on the Intelligence tab, each with its rule and with harmless explanations to rule out: possible throwaway phones, money that returns to its starting account, payments split to stay under Rs 50,000, two phones that travel together, and days with unusually many calls. A phone is judged only when its own call record is in the case.
+- **Bank statements** of a single account are read, including cash deposits and UPI ids in the description.
+- **People and places in running text** are found by common Indian names and by the words around them, in English, Hindi, Marathi and Urdu. Names in other scripts get their usual English spelling, so they match the other files.
+- **Search** finds `+91 98220 44117` as `9822044117`, `राजेश` as Rajesh, words in any order, and words inside files. Items nobody has reviewed yet are marked.
+- **Scans in Hindi, Marathi and Urdu** are read. The picture is shown next to the text, so numbers can be compared. Every file can be opened in its original form.
+- Also fixed: a page with several dates gave every sighting the first date; "Not a match" was ignored for people with the same name, who were then merged; CSV files without commas were refused at the upload; evidence found by the search opened the wrong place.
 
-**You will see:** upload, review, graph and analysis working from start to finish without errors.
+**Result:** checked in the browser with eight made-up files. All five patterns hidden in them were found, and none was reported in the harmless test files.
+
+**Known limit:** in Urdu scans, vehicle numbers written in Latin letters can be misread. Compare them with the picture.
 
 ### Step 7: Investigation report
 
@@ -183,7 +188,7 @@ Defaults are used unless you say otherwise. Each only matters when its step begi
 
 ## 5. Limits to know about
 
-- **Scanned documents** need Tesseract with the right language files. English is installed on this PC; Hindi, Marathi and Urdu are not yet.
+- **Scanned documents** need Tesseract with the right language files. English, Hindi, Marathi and Urdu are installed on this PC. The live server will need them too.
 - **SQLite** is for building and testing on this PC. The live site will use PostgreSQL.
 - **Map backgrounds** need internet.
 - **Real case data** should not go into NEXUS before step 11 is finished.

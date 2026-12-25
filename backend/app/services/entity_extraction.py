@@ -40,7 +40,7 @@ from functools import lru_cache
 from pydantic import BaseModel, Field, field_validator
 
 from ..core.config import get_settings
-from . import identifiers
+from . import identifiers, person_names
 from .identifiers import RE_ACCOUNT, RE_PHONE, RE_VEHICLE
 
 logger = logging.getLogger("nexus.extraction")
@@ -279,22 +279,6 @@ _MULTILINGUAL_CALLED = {
     "ur": ("رابطہ", "بات", "مکالمہ", "کال"),
 }
 
-# Devanagari / arabic word-ish sequences for the unknown-name pattern.
-# Devanagari range ends at U+095F on purpose: danda (। U+0964), digits
-# (U+0966+) and the rupee sign are not name material.
-_RE_DEV_NAME = re.compile(r"[\u0900-\u095F]{3,16}")
-# Arabic name material: base letters + Urdu extensions (pe, gaf, che,
-# heh ہ, ھ, jeh, yeh ی/ے, rolled r, alef maqsura, superscript alef).
-_RE_AR_NAME = re.compile(
-    r"[\u0621-\u064A\u0670\u0671\u0679\u067E-\u06AF\u0681\u0686\u068A"
-    r"\u0698\u06A9\u06BA\u06BE\u06C1\u06CC\u06D2]{2,14}")
-
-
-def _title_latin(text: str) -> str:
-    parts = (text or "").strip().split(" ")
-    return " ".join(p[:1].upper() + p[1:] for p in parts if p)
-
-
 # -------------------------------------------------------------------- rules
 
 RE_CASE_REF = re.compile(r"\bCASE-\d{4}-\d{3,}\b")
@@ -325,6 +309,27 @@ RE_TEXT_ARRIVED_VEHICLE = re.compile(
 RE_TEXT_TRANSFER = re.compile(
     r"transfer(?:red)?\b.{0,40}?\bfrom\s+([A-Z]{2,5}\d{4,6})\b.{0,40}?\bto\s+([A-Z]{2,5}\d{4,6})",
     re.I)
+
+_ABBREVIATION = re.compile(r"(?:\b(?:mr|mrs|ms|dr|shri|smt|adv|no|nos|rs|sec|st|vs|etc|approx|dt|sr|jr|ps|p\.s|a\.m|p\.m)"
+                           r"|\b[A-Z])\.$", re.I)
+
+
+def split_sentences(text: str) -> list[str]:
+    """Sentences of a page. A line break inside a sentence is only layout; an
+    empty line, or a line that ends without running on, ends the sentence."""
+    out: list[str] = []
+    for block in re.split(r"\n\s*\n", text or ""):
+        block = re.sub(r"[ \t]*\n[ \t]*(?=[a-z0-9(])", " ", block)          # runs on in the next line
+        for line in block.splitlines():
+            start = 0
+            for m in re.finditer(r"[.!?\u0964\u06D4](?=\s+\S)", line):
+                if m.group(0) == "." and _ABBREVIATION.search(line[start:m.end()]):
+                    continue
+                out.append(line[start:m.end()].strip())
+                start = m.end()
+            out.append(line[start:].strip())
+    return [s for s in out if s]
+
 
 def _snippet(text: str, limit: int = 240) -> str:
     text = re.sub(r"\s+", " ", text).strip()
@@ -509,6 +514,24 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                     type="organization", name=m.group(0), confidence=0.65,
                     method="pattern:org_suffix", source=src()))
 
+            # --- people and places by common names and by context ---------
+            people, places = person_names.find_english(text)
+            self._add_people(result, people, location, src)
+            known_places = {_norm_name(e.name) for e in result.entities if e.type == "location"}
+            for place in places:
+                if _norm_name(place.name) not in known_places:
+                    known_places.add(_norm_name(place.name))
+                    result.entities.append(ExtractedEntity(
+                        type="location", name=place.name, confidence=place.confidence,
+                        method="pattern:place", source=src()))
+            for place in places:
+                person = self._person_before(result, text, place.start)
+                if person and re.search(r"\b(?:near|at|in|of|r/o)[ \t]+(?:the[ \t]+)?$", text[:place.start], re.I):
+                    result.relationships.append(ExtractedRelationship(
+                        source_type="person", source_name=person, target_type="location",
+                        target_name=place.name, relationship_type="LOCATED_AT", confidence=0.70,
+                        method="rule:text_location", supporting=src()))
+
             # --- events: explicit timestamp + what the line says ----------
             ts_iso = RE_TS_ISO.search(text)
             ts_dmy = None if ts_iso else RE_TS_DMY.search(text)
@@ -574,13 +597,46 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                         relationship_type="LOCATED_AT", confidence=0.75,
                         method="rule:text_location", supporting=src()))
 
+    @staticmethod
+    def _add_people(result, people, location: dict, src) -> None:
+        for found in people:
+            words = _norm_name(found.name).split()
+            # "K. Sharma" was cut out of "R. K. Sharma" by an older pattern
+            result.entities = [e for e in result.entities if not (
+                e.type == "person" and e.method.startswith("pattern:") and _same_location(e.source, location)
+                and len(_norm_name(e.name).split()) < len(words)
+                and " ".join(words).endswith(_norm_name(e.name)))]
+            if any(e.type == "person" and _norm_name(e.name) == " ".join(words) for e in result.entities):
+                continue
+            result.entities.append(ExtractedEntity(
+                type="person", name=found.name, confidence=found.confidence,
+                method=f"pattern:{found.reason}", source=src()))
+
+    @staticmethod
+    def _person_before(result, text: str, at: int) -> str | None:
+        """The person named last before this point, at most 80 characters away.
+        In "Farida w/o Yusuf, r/o Pune" that is Farida: Yusuf only says who
+        she is."""
+        window = text[max(0, at - 80):at].casefold()
+        spots = [(i, e.name) for e in result.entities if e.type == "person"
+                 and (i := window.rfind(e.name.casefold())) >= 0
+                 and not re.search(r"(?:\b[swdc]/o|\b(?:son|wife|daughter|husband|widow) of)[\s.:-]*$", window[:i])]
+        return max(spots, default=(-1, None))[1]
+
     def _text_items(self, content: DocumentContent):
+        """The text in pieces, each with the page or line it is on.
+
+        A date belongs to its own sentence. Pages are therefore read sentence
+        by sentence, and so are lines that hold more than one date."""
         if content.kind in ("pdf", "image"):
             for p in content.pages:
-                yield {"location": {"page": p["page"]}, "text": p["text"]}
+                for sentence in split_sentences(p["text"]):
+                    yield {"location": {"page": p["page"]}, "text": sentence}
         else:
             for line_no, text in content.lines:
-                yield {"location": {"line": line_no}, "text": text}
+                several = len(RE_TS_ISO.findall(text)) + len(RE_TS_DMY.findall(text)) > 1
+                for piece in split_sentences(text) if several else [text]:
+                    yield {"location": {"line": line_no}, "text": piece}
 
     def _text_pair(self, result, a, b, rel_type, conf, source: SourceRef):
         def kind_of(value: str) -> str:
@@ -648,18 +704,9 @@ class RuleBasedExtractionProvider(ExtractionProvider):
     def _extract_multilingual(self, content: DocumentContent, case_entities,
                               result: ExtractionResult, lang: str) -> None:
         from .language.detect import NAME_STOPWORDS
-        from .language.transliterate import normalize_for_match
 
         surface_index = self._multilingual_surface_index(lang)
         stopwords = NAME_STOPWORDS.get(lang, frozenset())
-        name_re = _RE_DEV_NAME if lang in ("hi", "mr") else _RE_AR_NAME
-        known_norms = {normalize_for_match(s) for s in surface_index}
-        # individual known words (e.g. "कुमार" from "राजेश कुमार") so a
-        # 2-word window that overlaps a known name is not re-emitted
-        known_words = set()
-        for s in surface_index:
-            known_words.update(normalize_for_match(w) for w in s.split()
-                               if len(normalize_for_match(w)) >= 4)
 
         for item in self._text_items(content):
             location = item["location"]
@@ -688,43 +735,17 @@ class RuleBasedExtractionProvider(ExtractionProvider):
             persons = [p for p, _, _ in person_hits]
             locations = [l for l, _, _ in location_hits]
 
-            # unknown-name pattern: a 2-word script sequence that no
-            # surface form covers -> person candidate, transliterated name,
-            # original surface form preserved as an alias (never merged).
-            # In a run of 3+ name-like words only the first surviving
-            # 2-word window is kept ("ahmad ali lahore" -> "ahmad ali",
-            # not "ali lahore"); overlap is judged among windows that pass
-            # the filters, so a stopword bridge cannot poison the chain.
-            # Consecutive word runs (a non-overlapping 2-word regex would
-            # consume shared words and miss windows like "ahmad ali" inside
-            # "per ahmad ali lahore").
-            word_runs = [m.group(0) for m in re.finditer(name_re.pattern, text)]
-            candidate_windows: list[str] = []
-            for w1, w2 in zip(word_runs, word_runs[1:]):
-                seq = f"{w1} {w2}"
-                if any(st in (w1, w2) for st in stopwords):
-                    continue
-                if (normalize_for_match(seq) in known_norms
-                        or normalize_for_match(w1) in known_norms
-                        or normalize_for_match(w2) in known_norms):
-                    continue
-                # either word overlapping a known name -> not a new name
-                if any(any(kw and normalize_for_match(w).startswith(kw)
-                           for kw in known_words
-                           if len(kw) >= 4) for w in (w1, w2)):
-                    continue
-                candidate_windows.append(seq)
-            for idx, seq in enumerate(candidate_windows):
-                if any(candidate_windows[i].split()[1] == seq.split()[0]
-                       for i in range(idx)):
-                    continue
-                latin = _title_latin(normalize_for_match(seq))
-                if len(latin.split()) < 2:
-                    continue
+            # People who are not in the registry, by common names and cue
+            # words. The name gets its usual English spelling; the form in the
+            # document stays with it as an alias.
+            for found, written in person_names.find_script(text, lang, stopwords):
+                if any(pos < found.end and found.start < pos + len(surface) for _, pos, surface in person_hits):
+                    continue  # already known under this very mention
+                person_hits.append((found.name, found.start, written))
+                persons.append(found.name)
                 result.entities.append(ExtractedEntity(
-                    type="person", name=latin, aliases=[seq],
-                    confidence=0.55, method=f"multilingual:person_pattern:{lang}",
-                    source=ref))
+                    type="person", name=found.name, aliases=[written], confidence=found.confidence,
+                    method=f"multilingual:{found.reason}:{lang}", source=ref))
 
             spatial = any(c in text for c in _MULTILINGUAL_CONNECTIVES[lang])
             stamp = None
@@ -819,6 +840,8 @@ class RuleBasedExtractionProvider(ExtractionProvider):
         locations += [c for c in reg.by_type.get("location", {}) if c not in locations]
         persons += [n for n in self.corpus.persons if n not in persons]
         locations += [n for n in self.corpus.locations if n not in locations]
+        persons += [e.name for e in result.entities if e.type == "person" and e.name not in persons]
+        locations += [e.name for e in result.entities if e.type == "location" and e.name not in locations]
         person_by_norm = {_norm_name(p): p for p in persons
                           if re.search(r"[A-Za-z]", p)}
         known_locations = [l for l in locations
