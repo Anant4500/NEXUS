@@ -18,7 +18,7 @@ of misuse. Two properties follow from that:
 
 Identity is the same signed-in user the platform API uses: `current_user`
 takes the user from the shared session check and maps the NEXUS role onto
-this pipeline's two principals (``investigator`` / ``admin``). There are no
+this pipeline's own (``analyst`` / ``investigator`` / ``admin``). There are no
 static demo tokens and no bypass, and the role always comes from the database.
 """
 
@@ -44,6 +44,9 @@ ROLES = {
     #                  only records/IT stands up a new case file in practice.
     "investigator": {"graph:read", "entity:read", "evidence:read", "query:run",
                      "report:generate", "data:submit"},
+    # reads and reports, changes nothing
+    "analyst":      {"graph:read", "entity:read", "evidence:read", "query:run",
+                     "report:generate"},
     "admin":        {"graph:read", "entity:read", "evidence:read", "query:run",
                      "report:generate", "audit:read", "analytics:tune",
                      "data:submit", "data:ingest", "user:manage"},
@@ -143,12 +146,11 @@ class Principal:
 
 
 def current_user(current: CurrentUser = Depends(get_current_user)) -> Principal:
-    """The signed-in user as one of this pipeline's two principals. Only
-    ADMIN gets the elevated permissions."""
+    """The signed-in user as one of this pipeline's principals."""
     user = current.user
     return Principal({
         "name": user.name,
-        "role": "admin" if user.role == "ADMIN" else "investigator",
+        "role": {"ADMIN": "admin", "ANALYST": "analyst"}.get(user.role, "investigator"),
         "unit": "",
         "badge": user.officer_id or "",
     })

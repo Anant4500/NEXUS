@@ -13,7 +13,7 @@ from fastapi import APIRouter
 
 from . import (auth, case_workflow, copilot, cases, documents,
                graph_intelligence, health, investigation_intelligence,
-               search, users)
+               search, team, users)
 from .resources import build_resource_routers
 
 
@@ -23,6 +23,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(auth.router)
     api_router.include_router(users.router)
     api_router.include_router(cases.router)
+    api_router.include_router(team.router)
     api_router.include_router(search.router)
     for resource_router in build_resource_routers():
         api_router.include_router(resource_router)

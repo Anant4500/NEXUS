@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './CommandPalette';
+import { PageErrorBoundary } from './PageErrorBoundary';
 import { SyntheticBanner } from './SyntheticBanner';
 import { DemoModeTour } from '@/components/demo/DemoModeTour';
 import { APP_VERSION } from '@/lib/constants';
@@ -48,7 +49,9 @@ export function AppLayout() {
         <Topbar onMenu={() => setMobileOpen(true)} />
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <Outlet />
+          <PageErrorBoundary page={location.pathname}>
+            <Outlet />
+          </PageErrorBoundary>
         </main>
 
         <footer className="border-t border-line-soft px-4 py-4 sm:px-6 lg:px-8">

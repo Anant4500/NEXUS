@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/Button';
 import { StatCard } from '@/components/cards/StatCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useToast } from '@/context/ToastContext';
+import { EditOnly } from '@/components/cases/EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
@@ -163,9 +164,11 @@ export function CaseOverviewPage() {
           </span>
         )}
         {(status?.state === 'stale' || status?.state === 'not-analyzed') && counts.entities > 0 && (
-          <Button size="sm" icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence} className="ml-auto">
-            {status?.state === 'stale' ? 'Re-run intelligence' : 'Run intelligence'}
-          </Button>
+          <EditOnly>
+            <Button size="sm" icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence} className="ml-auto">
+              {status?.state === 'stale' ? 'Re-run intelligence' : 'Run intelligence'}
+            </Button>
+          </EditOnly>
         )}
       </div>
 
@@ -199,9 +202,11 @@ export function CaseOverviewPage() {
           <div className="border-t border-line bg-slate-50/60 px-4 py-3">
             <p className="label-micro mb-1.5">Next action</p>
             {readiness.next.run ? (
-              <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
-                {readiness.next.label}
-              </Button>
+              <EditOnly>
+                <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
+                  {readiness.next.label}
+                </Button>
+              </EditOnly>
             ) : (
               <Link to={readiness.next.to}>
                 <Button>{readiness.next.label}</Button>

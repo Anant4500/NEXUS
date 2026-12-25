@@ -22,14 +22,14 @@ NEXUS is a shared workspace for criminal investigations.
 | Step | Today | Fixed in |
 |---|---|---|
 | Sign in and open the app | **Works** since step 3 | Done |
-| Several investigators on one case | **Missing.** An investigator sees only cases they created | Step 4 |
+| Several investigators on one case | **Works** since step 4 | Done |
 | Open a case | **Works** since step 3. It failed every time before | Done |
 | Upload evidence | Works for PDF, text, CSV and images. Excel is refused | Step 5 |
 | Read call and phone lists | **Mostly fails** (see below) | Step 5 |
 | Review what was found | Works, but large call lists create far too many items | Step 5 |
 | Graph | Works from accepted data | Step 5 improves its input |
 | Run analysis | **Fails** on cases that are not in exactly the expected state | Step 6 |
-| Search | **Crashes every time** | Step 6 |
+| Search | **No longer crashes** since step 4. Step 6 checks how good the results are | Step 6 |
 | Investigation report | On screen only. There is no file to download or print | Step 7 |
 
 ### How call and phone lists are read today
@@ -91,15 +91,19 @@ Built for a public website from the start:
 
 **Result:** checked in the browser: sign in, ask for an account, approve it, create a case, upload a call list and see it processed.
 
-### Step 4: Case teams
+### Step 4: Case teams ✅ Done
 
-- Each case has a **lead** and **team members**. The lead adds or removes investigators from a Team tab.
-- Everyone on the team can upload, review, analyse and report. Only the lead, a supervisor or an admin can change the team or close the case.
-- The case shows who uploaded each file and who accepted or rejected each item.
-- If two people review the same item at once, the second is told it is already decided.
-- People outside the team cannot see the case, its files, its search results or its links. This includes fixing the security bugs from the blueprint report.
+- Each case has one or more **leads** and **team members**. Whoever opens a case leads it. A lead adds or removes people on the new Team tab, and a case always keeps at least one lead.
+- Everyone on the team can upload, review, analyse and report. Only a lead, a supervisor or an admin can change the team or close the case.
+- **Analysts can only read,** and only the cases they are added to. Before, they could read every case. Buttons they cannot use are hidden.
+- The case shows who uploaded each file, who accepted or rejected each item, and a list of recent team activity. Open pages refresh by themselves.
+- If two people decide the same item at once, the second is told who already decided it.
+- Files can be deleted by the person who uploaded them or by a lead.
+- **People outside the team get "does not exist"** for the case, its files, its history, its search results and its links to other cases. This closes the security holes from the blueprint report.
+- Demo cases stay visible to everyone and have no team. Real and demo cases are never compared with each other.
+- Also fixed: opening a file's review page left the whole screen blank, and search crashed every time. If any page fails now, the menu stays usable.
 
-**You will see:** two accounts working on one case, and a third account that cannot see it.
+**Result:** checked in the browser with two investigators on one case, an admin, a read-only analyst, and an outsider who could not see it.
 
 ### Step 5: Evidence files
 
@@ -119,7 +123,7 @@ Built for a public website from the start:
 
 - Run analysis whenever the case has accepted data, including on the demo cases.
 - Allow new uploads and processing after an analysis, and handle a case where everything was rejected.
-- Repair search across people, phones, documents and cases.
+- Check search across people, phones, documents and cases, and improve weak results. The crash itself was fixed in step 4.
 
 **You will see:** upload, review, graph and analysis working from start to finish without errors.
 
@@ -175,4 +179,4 @@ Defaults are used unless you say otherwise. Each only matters when its step begi
 - **Scanned documents** need Tesseract with the right language files. English is installed on this PC; Hindi, Marathi and Urdu are not yet.
 - **SQLite** is for building and testing on this PC. The live site will use PostgreSQL.
 - **Map backgrounds** need internet.
-- **Real case data** should not go into NEXUS before step 11 is finished. Investigators can still open documents from other people's cases until step 4 fixes it.
+- **Real case data** should not go into NEXUS before step 11 is finished.

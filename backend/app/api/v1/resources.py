@@ -38,11 +38,8 @@ def _collect(case_id: int | None, fn: Callable,
     if case_id is not None:
         case = _require_case(db, case_id, current)
         return fn(db, case)
-    allowed = case_access.accessible_case_ids(db, current.user)
     items = []
-    for case in repo.list_cases(db):
-        if allowed is not None and case.id not in allowed:
-            continue  # never leak another investigator's records
+    for case in repo.list_cases(db, case_access.accessible_case_ids(db, current.user)):
         items.extend(fn(db, case))
     return items
 

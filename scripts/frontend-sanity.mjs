@@ -18,6 +18,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const SAMPLE_CASE = {
   id: 1,
+  my_access: { team_role: 'LEAD', can_edit: true, can_manage: true },
+  lead_names: ['Rahul Deshmukh'],
+  team_size: 2,
   case_number: 'CASE-2026-001',
   title: 'Unauthorised vehicle movement — Pune ring road',
   status: 'ACTIVE',

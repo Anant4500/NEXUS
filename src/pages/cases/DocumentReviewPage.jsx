@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { EditOnly, useCanEdit } from '@/components/cases/EditOnly';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { documentService, V1Error } from '@/services/v1';
@@ -42,6 +44,7 @@ export function DocumentReviewPage() {
   const navigate = useNavigate();
   const toast = useToast();
 
+  const canEdit = useCanEdit();
   const [actingId, setActingId] = useState(null);
   const {
     data: extraction,
@@ -52,6 +55,8 @@ export function DocumentReviewPage() {
     () => documentService.getExtraction(Number(documentId)),
     [documentId]
   );
+
+  useAutoRefresh(reload); // a teammate may be reviewing the same document
 
   const doc = extraction?.document || null;
   const status = doc?.processing_status || null;
@@ -73,6 +78,7 @@ export function DocumentReviewPage() {
       return true;
     } catch (e) {
       toast.error(e.message || 'Action failed.');
+      if (e.status === 409) reload(); // someone else was faster
       return false;
     } finally {
       setActingId(null);
@@ -224,26 +230,28 @@ export function DocumentReviewPage() {
                         {cand.match.reasons?.length > 0 && <> · {cand.match.reasons.join(' · ')}</>}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm" variant="outline"
-                        icon={X}
-                        loading={actingId === `match-reject-${cand.match.id}`}
-                        onClick={() => runAction(`match-reject-${cand.match.id}`,
-                          async () => { await documentService.rejectMatch(doc.id, cand.match.id); toast.info(`Match rejected — “${cand.candidate_name}” stays independent.`); })}
-                      >
-                        Not a match
-                      </Button>
-                      <Button
-                        size="sm" variant="primary"
-                        icon={Check}
-                        loading={actingId === `match-accept-${cand.match.id}`}
-                        onClick={() => runAction(`match-accept-${cand.match.id}`,
-                          async () => { await documentService.acceptMatch(doc.id, cand.match.id); toast.success(`“${cand.candidate_name}” matched to “${cand.match.existing_entity_name}”.`); })}
-                      >
-                        Accept match
-                      </Button>
-                    </div>
+                    <EditOnly>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm" variant="outline"
+                          icon={X}
+                          loading={actingId === `match-reject-${cand.match.id}`}
+                          onClick={() => runAction(`match-reject-${cand.match.id}`,
+                            async () => { await documentService.rejectMatch(doc.id, cand.match.id); toast.info(`Match rejected — “${cand.candidate_name}” stays independent.`); })}
+                        >
+                          Not a match
+                        </Button>
+                        <Button
+                          size="sm" variant="primary"
+                          icon={Check}
+                          loading={actingId === `match-accept-${cand.match.id}`}
+                          onClick={() => runAction(`match-accept-${cand.match.id}`,
+                            async () => { await documentService.acceptMatch(doc.id, cand.match.id); toast.success(`“${cand.candidate_name}” matched to “${cand.match.existing_entity_name}”.`); })}
+                        >
+                          Accept match
+                        </Button>
+                      </div>
+                    </EditOnly>
                   </li>
                 ))}
               </ul>
@@ -316,10 +324,13 @@ export function DocumentReviewPage() {
                         </p>
                       )}
                     </div>
+                    {rel.decided_by_name && (
+                      <span className="figure text-[11px] text-navy-300">by {rel.decided_by_name}</span>
+                    )}
                     <div className="flex items-center gap-2">
                       <Button
                         size="sm" variant="outline" icon={X}
-                        disabled={rel.status !== 'PENDING'}
+                        disabled={!canEdit || rel.status !== 'PENDING'}
                         loading={actingId === `rel-rej-${rel.id}`}
                         onClick={() => runAction(`rel-rej-${rel.id}`,
                           async () => { await documentService.rejectRelationship(doc.id, rel.id); toast.info('Relationship rejected.'); })}
@@ -328,7 +339,7 @@ export function DocumentReviewPage() {
                       </Button>
                       <Button
                         size="sm" variant="primary" icon={Check}
-                        disabled={!rel.endpoints_confirmed || rel.status !== 'PENDING'}
+                        disabled={!canEdit || !rel.endpoints_confirmed || rel.status !== 'PENDING'}
                         loading={actingId === `rel-${rel.id}`}
                         title={rel.endpoints_confirmed ? undefined : 'Accept both endpoint entities first'}
                         onClick={() => runAction(`rel-${rel.id}`,
@@ -393,10 +404,11 @@ function CandidateRow({ cand, docId, actingId, onAccept, onReject, onDefer }) {
             {cand.status === 'ACCEPTED' && cand.accepted_entity_id
               ? `entity #${cand.accepted_entity_id}`
               : 'reviewed'}
+            {cand.decided_by_name ? ` by ${cand.decided_by_name}` : ''}
             {cand.decided_at ? ` · ${formatDateTime(cand.decided_at)}` : ''}
           </span>
         ) : (
-          <>
+          <EditOnly>
             <Button size="sm" variant="ghost" icon={Clock}
               loading={actingId === `cand-def-${cand.id}`}
               onClick={onDefer}
@@ -415,7 +427,7 @@ function CandidateRow({ cand, docId, actingId, onAccept, onReject, onDefer }) {
             >
               Accept
             </Button>
-          </>
+          </EditOnly>
         )}
       </div>
     </li>

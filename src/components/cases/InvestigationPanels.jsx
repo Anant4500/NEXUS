@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/LoadingState';
+import { EditOnly } from './EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { investigationService } from '@/services/v1';
@@ -142,9 +143,11 @@ export function StatusBody({ loading, error, data, analyzing, onRun }) {
       )}
       <div className="flex items-center gap-2 pt-1">
         <Badge variant={meta.variant} dot>{meta.label}</Badge>
-        <Button size="sm" icon={Activity} loading={analyzing || state === 'analyzing'} onClick={onRun}>
-          {(analyzing || state === 'analyzing') ? 'Analyzing…' : 'Run Analysis'}
-        </Button>
+        <EditOnly>
+          <Button size="sm" icon={Activity} loading={analyzing || state === 'analyzing'} onClick={onRun}>
+            {(analyzing || state === 'analyzing') ? 'Analyzing…' : 'Run Analysis'}
+          </Button>
+        </EditOnly>
       </div>
       <p className="rounded-md bg-slate-50 px-3 py-2 text-[11.5px] leading-relaxed text-navy-400">
         Analytical support only — results are potential leads for investigator review,
@@ -310,8 +313,10 @@ export function HypothesisItem({ h, onAct }) {
       </details>
       {h.status === 'ACTIVE' && (
         <div className="mt-2 flex gap-1.5">
-          <Button variant="ghost" size="sm" icon={UserCheck} onClick={() => onAct?.(h, 'reviewed')}>Review</Button>
-          <Button variant="ghost" size="sm" icon={Trash2} onClick={() => onAct?.(h, 'dismissed')}>Dismiss</Button>
+          <EditOnly>
+            <Button variant="ghost" size="sm" icon={UserCheck} onClick={() => onAct?.(h, 'reviewed')}>Review</Button>
+            <Button variant="ghost" size="sm" icon={Trash2} onClick={() => onAct?.(h, 'dismissed')}>Dismiss</Button>
+          </EditOnly>
         </div>
       )}
     </li>
@@ -416,9 +421,9 @@ export function InvestigationHypothesesPanel({ caseId, reloadKey, analyzed, insu
     <Card>
       <CardHeader title="Competing Hypotheses"
         subtitle="Transparent deterministic scores — analytical support, not probability of guilt"
-        actions={<Button variant="ghost" size="sm" onClick={() => setShowForm((v) => !v)}>
+        actions={<EditOnly><Button variant="ghost" size="sm" onClick={() => setShowForm((v) => !v)}>
           {showForm ? 'Close form' : 'New hypothesis'}
-        </Button>} />
+        </Button></EditOnly>} />
       <HypothesesBody
         loading={loading} data={data} error={error} onRetry={reload}
         analyzed={analyzed} insufficient={insufficient}
@@ -469,11 +474,13 @@ export function EvidenceImpactBody({ loading, data, error, onRetry, analyzed, in
                   </div>
                   <div className="flex items-center gap-2">
                     <ScoreBar score={e.impact_score} />
-                    <Button variant="ghost" size="sm"
-                      loading={simBusy === e.evidence_id}
-                      onClick={() => onSimulate?.(e.evidence_id)}>
-                      Simulate removal
-                    </Button>
+                    <EditOnly>
+                      <Button variant="ghost" size="sm"
+                        loading={simBusy === e.evidence_id}
+                        onClick={() => onSimulate?.(e.evidence_id)}>
+                        Simulate removal
+                      </Button>
+                    </EditOnly>
                   </div>
                 </div>
                 <p className="mt-1 text-[11.5px] text-navy-500">{e.impact_role}</p>

@@ -42,12 +42,11 @@ def list_cases(limit: int | None = LIMIT_QUERY, offset: int | None = OFFSET_QUER
                response: Response = None,
                db: Session = Depends(get_db_checked),
                current: CurrentUser = Depends(get_current_user)) -> list[CaseListItem]:
-    """Case registry — filtered by the case access model (stage 7):
-    investigators see their own cases; supervisors/admins/analysts see
-    all of them. Nothing else leaks.
+    """The cases the caller may see: those they are on the team of, and the
+    demonstration cases; supervisors and administrators see all of them.
 
-    Pagination is opt-in: without limit/offset the full (access-filtered)
-    list is returned, as before; X-Total-Count is always sent."""
+    Pagination is opt-in: without limit/offset the full list is returned;
+    X-Total-Count is always sent."""
     allowed = case_access.accessible_case_ids(db, current.user)
     items = case_service.list_cases_out(db, only_ids=allowed)
     return apply_pagination(items, limit, offset, response)
@@ -63,17 +62,14 @@ def create_case(body: CaseCreate, db: Session = Depends(get_db_checked),
     record_audit(db, current, "CREATE_CASE", "case", str(case.id),
                  {"case_number": case.case_number})
     logger.info("Case %s created by %s", case.case_number, current.user.email)
-    item = case_service.list_cases_out(db)
-    return next(i for i in item if i.id == case.id)
+    return case_service.list_cases_out(db, only_ids=[case.id])[0]
 
 
 @router.get("/{case_id}", response_model=CaseDetail, summary="Case detail + aggregates")
 def get_case(case_id: int, db: Session = Depends(get_db_checked),
              current: CurrentUser = Depends(get_current_user)) -> CaseDetail:
     _require_case(db, case_id, current)
-    detail = case_service.get_case_detail(
-        db, case_id,
-        allowed_ids=case_access.accessible_case_ids(db, current.user))
+    detail = case_service.get_case_detail(db, case_id, current.user)
     record_audit(db, current, "VIEW_CASE", "case", str(case_id))
     return detail
 

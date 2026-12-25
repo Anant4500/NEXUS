@@ -418,7 +418,7 @@ class TestAnalyze:
 
         db = SessionLocal()
         case = Case(case_number="GTEST-2026-8888", title="Graph insufficient test (auto)",
-                    status="OPEN", priority="LOW")
+                    status="OPEN", priority="LOW", is_synthetic=True)   # open to everyone
         db.add(case)
         db.commit()
         db.refresh(case)
@@ -456,9 +456,9 @@ class TestAnalyze:
         assert row.user_id is not None
         assert row.resource_type == "case"
 
-    def test_analyst_can_analyze(self, client, analyst, case1):
+    def test_analyst_cannot_analyze(self, client, analyst, case1):
         r = client.post(f"/api/v1/cases/{case1}/graph/analyze", headers=analyst)
-        assert r.status_code == 200
+        assert r.status_code == 403
 
     def test_analyze_requires_auth(self, client):
         assert client.post("/api/v1/cases/1/graph/analyze").status_code == 401

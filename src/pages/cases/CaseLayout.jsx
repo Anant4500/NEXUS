@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { ServerOff } from 'lucide-react';
+import { Eye, ServerOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -70,8 +70,17 @@ export function CaseLayout() {
             <p className="max-w-3xl text-[13px] leading-relaxed text-navy-400">{c.description}</p>
           )}
           <p className="text-[11.5px] text-navy-300">
-            Opened {formatDateTime(c.created_at)} by {c.created_by_name || 'unknown'}
+            Opened {formatDateTime(c.created_at)}
+            {!c.is_synthetic && c.created_by_name && ` by ${c.created_by_name}`}
+            {c.lead_names.length > 0 && ` · Led by ${c.lead_names.join(', ')}`}
+            {c.team_size > 0 && ` · ${c.team_size} ${c.team_size === 1 ? 'person' : 'people'} on the team`}
           </p>
+          {!c.my_access.can_edit && (
+            <p className="flex items-center gap-1.5 text-[12px] text-navy-500">
+              <Eye className="h-3.5 w-3.5" aria-hidden />
+              You can read this case, but not change it.
+            </p>
+          )}
         </header>
 
         <nav

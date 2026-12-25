@@ -47,13 +47,6 @@ def _require_case(db: Session, case_id: int, current: CurrentUser):
     return case_access.require_case_access(db, case_id, current)
 
 
-def _require_document(db: Session, doc_id: int):
-    doc = repo.get_document(db, doc_id)
-    if doc is None:
-        not_found("DOCUMENT_NOT_FOUND", f"No document with id {doc_id}.")
-    return doc
-
-
 # ------------------------------------------------------------------- upload
 
 @router.post("/cases/{case_id}/documents", response_model=DocumentOut,
@@ -93,7 +86,7 @@ def _detail_fields(db: Session, doc) -> dict:
             summary="Document detail + extraction summary")
 def document_detail(document_id: int, db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(get_current_user)):
-    doc = _require_document(db, document_id)
+    doc = case_access.require_document_access(db, document_id, current)
     return DocumentDetailOut(
         document=DocumentOut(**_detail_fields(db, doc)),
         summary=repo.summary_for(db, doc.case, doc),
@@ -108,10 +101,7 @@ def download_document(case_id: int, document_id: int,
     """Controlled, authorized document file delivery.
     Enforces case access, reads bytes through the configured ObjectStorage backend,
     and streams with proper MIME type and Content-Disposition header."""
-    case = _require_case(db, case_id, current)
-    doc = _require_document(db, document_id)
-    if doc.case_id != case.id:
-        not_found("DOCUMENT_NOT_FOUND", f"No document {document_id} in case {case.id}.")
+    doc = case_access.require_document_access(db, document_id, current, case_id=case_id)
     from ...core.storage import get_storage, StorageError
     from fastapi.responses import StreamingResponse
     import urllib.parse
@@ -144,10 +134,12 @@ def delete_document(case_id: int, document_id: int,
     metadata keeps the document id), so deleting a file can never
     silently erase intelligence. Evidence rows keep existing with
     document_id SET NULL."""
-    doc = _require_document(db, document_id)
-    if doc.case_id != case_id:
-        not_found("DOCUMENT_NOT_FOUND",
-                  f"No document {document_id} in case {case_id}.")
+    doc = case_access.require_document_access(db, document_id, current, case_id=case_id)
+    if not case_access.can_delete_document(db, doc, current.user):
+        from ...core.errors import ApiError
+        raise ApiError("NOT_YOUR_DOCUMENT",
+                       "Only the person who uploaded this file or the case lead "
+                       "can delete it.", 403)
     if doc.processing_status == "PROCESSING":
         from ...core.errors import ApiError
         raise ApiError("DOCUMENT_PROCESSING",
@@ -162,7 +154,7 @@ def delete_document(case_id: int, document_id: int,
             summary="Poll processing status")
 def document_status(document_id: int, db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(get_current_user)):
-    doc = _require_document(db, document_id)
+    doc = case_access.require_document_access(db, document_id, current)
     summary = repo.summary_for(db, doc.case, doc)
     return DocumentStatusOut(
         id=doc.id, case_id=doc.case_id, filename=doc.filename,
@@ -177,8 +169,8 @@ def document_status(document_id: int, db: Session = Depends(get_db_checked),
              status_code=202, summary="Start (or retry) processing")
 def process_document(document_id: int,
                      db: Session = Depends(get_db_checked),
-                     current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                     current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     if doc.processing_status == "PROCESSED":
         from ...core.errors import ApiError
 
@@ -214,9 +206,13 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
     entity_names = repo.entity_names(
         db, [m.existing_entity_id for ms in matches.values() for m in ms])
 
+    rels = repo.relationships_for_document(db, doc)
+    deciders = repo.user_names(db, [r.decision_by for r in (*cands, *rels)])
+
     cand_outs: list[EntityCandidateOut] = []
     for c in cands:
         cand_out = EntityCandidateOut.model_validate(c)
+        cand_out.decided_by_name = deciders.get(c.decision_by)
         # the candidate's `match` field stays the single top-ranked
         # suggestion (back-compat); the full ranked list is in `matches`
         ms = matches.get(c.id) or []
@@ -233,10 +229,11 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
 
     cand_by_id = {c.id: c for c in cands}
     rel_outs: list[RelationshipCandidateOut] = []
-    for r in repo.relationships_for_document(db, doc):
+    for r in rels:
         src = cand_by_id.get(r.source_candidate_id)
         tgt = cand_by_id.get(r.target_candidate_id)
         out = RelationshipCandidateOut.model_validate(r)
+        out.decided_by_name = deciders.get(r.decision_by)
         out.source_name = src.candidate_name if src else None
         out.target_name = tgt.candidate_name if tgt else None
         out.endpoints_confirmed = bool(
@@ -257,7 +254,8 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
         for m in ms
     ]
     match_outs.sort(key=lambda x: (x.candidate_id, x.rank))
-    return ExtractionOut(summary=repo.summary_for(db, case, doc),
+    return ExtractionOut(document=DocumentOut(**_detail_fields(db, doc)),
+                         summary=repo.summary_for(db, case, doc),
                          entities=cand_outs, relationships=rel_outs,
                          matches=match_outs)
 
@@ -266,7 +264,7 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
             summary="Extraction results: candidates, relationships, matches")
 def extraction(document_id: int, db: Session = Depends(get_db_checked),
                current: CurrentUser = Depends(get_current_user)):
-    doc = _require_document(db, document_id)
+    doc = case_access.require_document_access(db, document_id, current)
     return _extraction_out(db, doc)
 
 
@@ -277,8 +275,8 @@ def extraction(document_id: int, db: Session = Depends(get_db_checked),
 def accept_candidate(document_id: int, candidate_id: int,
                      body: ReviewDecision | None = None,
                      db: Session = Depends(get_db_checked),
-                     current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                     current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     cand = document_service._get_candidate(db, doc, candidate_id)
     return document_service.accept_entity_candidate(db, doc, cand, current)
 
@@ -288,8 +286,8 @@ def accept_candidate(document_id: int, candidate_id: int,
 def reject_candidate(document_id: int, candidate_id: int,
                      body: ReviewDecision | None = None,
                      db: Session = Depends(get_db_checked),
-                     current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                     current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     cand = document_service._get_candidate(db, doc, candidate_id)
     return document_service.reject_entity_candidate(
         db, doc, cand, current, note=body.note if body else None)
@@ -299,8 +297,8 @@ def reject_candidate(document_id: int, candidate_id: int,
              response_model=EntityCandidateOut, summary="Mark a candidate for later review")
 def defer_candidate(document_id: int, candidate_id: int,
                     db: Session = Depends(get_db_checked),
-                    current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                    current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     cand = document_service._get_candidate(db, doc, candidate_id)
     return document_service.defer_entity_candidate(db, doc, cand, current)
 
@@ -311,8 +309,8 @@ def defer_candidate(document_id: int, candidate_id: int,
 def accept_relationship(document_id: int, rel_id: int,
                         body: ReviewDecision | None = None,
                         db: Session = Depends(get_db_checked),
-                        current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                        current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     rel = document_service._get_rel_candidate(db, doc, rel_id)
     return document_service.accept_relationship_candidate(db, doc, rel, current)
 
@@ -323,8 +321,8 @@ def accept_relationship(document_id: int, rel_id: int,
 def reject_relationship(document_id: int, rel_id: int,
                         body: ReviewDecision | None = None,
                         db: Session = Depends(get_db_checked),
-                        current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                        current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     rel = document_service._get_rel_candidate(db, doc, rel_id)
     return document_service.reject_relationship_candidate(
         db, doc, rel, current, note=body.note if body else None)
@@ -335,8 +333,8 @@ def reject_relationship(document_id: int, rel_id: int,
              summary="Accept a suggested match (candidate folds into the entity)")
 def accept_match(document_id: int, match_id: int,
                  db: Session = Depends(get_db_checked),
-                 current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                 current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     m = document_service._get_match(db, doc, match_id)
     return document_service.accept_match(db, doc, m, current)
 
@@ -346,7 +344,7 @@ def accept_match(document_id: int, match_id: int,
              summary="Reject a suggested match (candidate stays independent)")
 def reject_match(document_id: int, match_id: int,
                  db: Session = Depends(get_db_checked),
-                 current: CurrentUser = Depends(require_roles("ANALYST"))):
-    doc = _require_document(db, document_id)
+                 current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    doc = case_access.require_document_access(db, document_id, current)
     m = document_service._get_match(db, doc, match_id)
     return document_service.reject_match(db, doc, m, current)

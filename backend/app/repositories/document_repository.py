@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import (Document, DocumentExtraction, Entity, EntityCandidate,
-                      EntityMatchSuggestion, Evidence, RelationshipCandidate)
+                      EntityMatchSuggestion, Evidence, RelationshipCandidate, User)
 
 
 def documents(db: Session, case) -> list[Document]:
@@ -58,6 +58,7 @@ def document_out_fields(db: Session, case, doc: Document,
         "file_size": doc.file_size, "uploaded_at": doc.uploaded_at,
         "processing_status": doc.processing_status,
         "mime_type": doc.mime_type, "sha256": doc.sha256,
+        "uploaded_by": doc.uploaded_by,
         "uploaded_by_name": uploader_name, "processed_at": doc.processed_at,
         "processing_error": doc.processing_error,
         "extracted_entities": c["entities"],
@@ -131,6 +132,14 @@ def matches_for(db: Session, candidate_ids: list[int]) -> dict[int, list[EntityM
 def primary_match(matches: dict[int, list[EntityMatchSuggestion]]) -> dict[int, EntityMatchSuggestion]:
     """Back-compat view: the top-ranked (rank 1) suggestion per candidate."""
     return {cid: ms[0] for cid, ms in matches.items() if ms}
+
+
+def user_names(db: Session, ids) -> dict[int, str]:
+    """user id -> name, for showing who made a decision."""
+    wanted = {i for i in ids if i is not None}
+    if not wanted:
+        return {}
+    return dict(db.execute(select(User.id, User.name).where(User.id.in_(wanted))).all())
 
 
 def entity_names(db: Session, ids: list[int]) -> dict[int, str]:

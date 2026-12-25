@@ -165,7 +165,7 @@ def search(
                 sub=f"{ev.description[:90]} · {c_num}" if ev.description else c_num,
                 case_id=ev.case_id,
                 case_number=c_num,
-                verification_status="VERIFIED" if ev.is_verified else "UPLOADED",
+                verification_status="CONFIRMED",
                 relevance=score,
                 url=f"/cases/{ev.case_id}/evidence?evidenceId={ev.id}",
             )
@@ -246,7 +246,7 @@ def search(
                 sub=f"{f.finding_type} · {c_num}",
                 case_id=f.case_id,
                 case_number=c_num,
-                verification_status="ACTIVE" if not f.stale else "STALE",
+                verification_status=f.status,
                 relevance=score,
                 url=f"/cases/{f.case_id}/investigation",
             )
@@ -270,7 +270,7 @@ def search(
                 id=h.id,
                 result_type="hypothesis",
                 label=h.title,
-                sub=f"Status: {h.status} · Score: {h.score:.2f} · {c_num}",
+                sub=f"Status: {h.status} · Score: {h.score or 0:.2f} · {c_num}",
                 case_id=h.case_id,
                 case_number=c_num,
                 verification_status=h.status,
@@ -280,24 +280,19 @@ def search(
         )
 
     # 8. Locations
-    loc_stmt = select(Location).where(
-        or_(
-            Location.name.ilike(pattern),
-            Location.address.ilike(pattern),
-        )
-    )
+    loc_stmt = select(Location).where(Location.name.ilike(pattern))
     if target_case_ids is not None:
         loc_stmt = loc_stmt.where(Location.case_id.in_(target_case_ids))
 
     for loc in db.scalars(loc_stmt.limit(8)).all():
-        score = _match_score(query, loc.name, loc.address)
+        score = _match_score(query, loc.name)
         c_num = cases_lookup.get(loc.case_id, f"Case #{loc.case_id}")
         results.append(
             SearchResultItem(
                 id=loc.id,
                 result_type="location",
                 label=loc.name,
-                sub=f"{loc.address or 'Mapped coordinate'} · {c_num}",
+                sub=c_num,
                 case_id=loc.case_id,
                 case_number=c_num,
                 verification_status="CONFIRMED",

@@ -125,6 +125,19 @@ export function CasesPage() {
           </Link>
         ),
       },
+      {
+        key: 'lead',
+        header: 'Lead',
+        render: (c) =>
+          c.is_synthetic ? (
+            <span className="text-[12px] text-navy-300">Demo</span>
+          ) : (
+            <span className="text-[12.5px] text-navy-700">
+              {c.lead_names.join(', ') || 'Nobody'}
+              {c.team_size > 1 && <span className="text-navy-400"> +{c.team_size - c.lead_names.length}</span>}
+            </span>
+          ),
+      },
       { key: 'status', header: 'Status', render: (c) => <StatusBadge status={c.status} /> },
       { key: 'priority', header: 'Priority', render: (c) => <PriorityBadge priority={c.priority} /> },
       {

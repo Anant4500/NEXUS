@@ -10,8 +10,8 @@ Routes (signed-in users, case-scoped, audited):
     GET  /cases/{case_id}/processing/status   job + per-document states
     GET  /cases/{case_id}/summary             all case counts from the DB
     GET  /cases/{case_id}/lifecycle           state machine position
-    POST /cases/{case_id}/close               terminal state (SUPERVISOR+)
-    POST /cases/{case_id}/graph/build         rebuild the confirmed graph (ANALYST+)
+    POST /cases/{case_id}/close               terminal state (lead or SUPERVISOR+)
+    POST /cases/{case_id}/graph/build         rebuild the confirmed graph (INVESTIGATOR+)
     GET  /cases/{case_id}/graph               nodes + edges + provenance (+filters)
     GET  /cases/{case_id}/review/queue        the five human-review sections
     POST /cases/{case_id}/review/bulk         explicit bulk confirm/reject
@@ -28,7 +28,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ...security.rbac import CurrentUser, get_current_user, require_roles
-from ...services.case_access import require_case_access
+from ...services.case_access import require_case_access, require_manager
 from ...services import case_analysis as svc
 from ...services import case_processing
 from ...services import case_state_machine as sm
@@ -99,12 +99,13 @@ def case_lifecycle(case_id: int,
 
 
 @router.post("/cases/{case_id}/close", status_code=200,
-             summary="Close the case (terminal state, SUPERVISOR+)")
+             summary="Close the case (terminal state; its lead or SUPERVISOR+)")
 def case_close(case_id: int,
                db: Session = Depends(get_db_checked),
                current: CurrentUser = Depends(
-                   require_roles("SUPERVISOR", "ADMIN"))):
+                   require_roles("INVESTIGATOR"))):
     case = require_case_access(db, case_id, current)
+    require_manager(db, case, current)
     if case.workflow_state == sm.CLOSED:
         return svc.lifecycle(db, case)
     sm.transition(db, case, sm.CLOSED)
@@ -165,7 +166,7 @@ def case_summary(case_id: int,
              summary="Rebuild the confirmed case graph (NetworkX)")
 def graph_build(case_id: int,
                 db: Session = Depends(get_db_checked),
-                current: CurrentUser = Depends(require_roles("ANALYST"))):
+                current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     case = require_case_access(db, case_id, current)
     return svc.build_graph(db, case, current)
 

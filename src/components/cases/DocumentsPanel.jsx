@@ -97,15 +97,17 @@ export function DocumentsPanel({ caseFile }) {
           className="hidden"
           onChange={(e) => handleUpload(e.target.files?.[0])}
         />
-        <Button
-          variant="outline"
-          size="sm"
-          icon={Upload}
-          loading={uploading}
-          onClick={() => fileRef.current?.click()}
-        >
-          {uploading ? 'Uploading…' : 'Upload document'}
-        </Button>
+        {caseFile.my_access.can_edit && (
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Upload}
+            loading={uploading}
+            onClick={() => fileRef.current?.click()}
+          >
+            {uploading ? 'Uploading…' : 'Upload document'}
+          </Button>
+        )}
       </div>
 
       {loading && !docs ? (

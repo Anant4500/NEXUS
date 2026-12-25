@@ -33,6 +33,7 @@ import { CaseEntityProfilePage } from '@/pages/cases/CaseEntityProfilePage';
 import { CaseRelationshipsPage } from '@/pages/cases/CaseRelationshipsPage';
 import { CaseImpactPage } from '@/pages/cases/CaseImpactPage';
 import { CaseReportsPage } from '@/pages/cases/CaseReportsPage';
+import { CaseTeamPage } from '@/pages/cases/CaseTeamPage';
 import { CaseReviewPage } from '@/pages/cases/CaseReviewPage';
 import { CaseTimelinePage } from '@/pages/cases/CaseTimelinePage';
 import { CaseMapPage } from '@/pages/cases/CaseMapPage';
@@ -112,6 +113,7 @@ export default function App() {
                 <Route path="/cases" element={<CasesPage />} />
                 <Route path="/cases/:caseId" element={<CaseLayout />}>
                   <Route index element={<CaseOverviewPage />} />
+                  <Route path="team" element={<CaseTeamPage />} />
                   <Route path="documents" element={<CaseDocumentsPage />} />
                   <Route path="entities" element={<CaseEntitiesPage />} />
                   <Route path="entities/:entityId" element={<CaseEntityProfilePage />} />

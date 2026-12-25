@@ -21,7 +21,7 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
@@ -579,14 +579,32 @@ def _settle_case_state_after_review(db: Session, case: Case) -> None:
                        case.id, exc)
 
 
+def _decide(db: Session, current: CurrentUser, row, status: str,
+            open_statuses: tuple[str, ...] = ("PENDING",), code: str = "CANDIDATE_ALREADY_REVIEWED",
+            **extra) -> None:
+    """Record a review decision, unless someone else has already made one.
+
+    Several people review the same case, so two can decide on one item at
+    the same moment. The status is checked and changed in a single UPDATE,
+    which the database lets only one of them win. The case row is locked
+    first, so confirmations in a case happen one after another and cannot
+    each create the same entity.
+    """
+    model = type(row)
+    db.execute(select(Case.id).where(Case.id == row.case_id).with_for_update())
+    won = db.execute(update(model).where(model.id == row.id, model.status.in_(open_statuses))
+                     .values(status=status, decision_by=current.user.id,
+                             decided_at=datetime.now(timezone.utc), **extra)).rowcount
+    if won != 1:
+        db.rollback()
+        db.refresh(row)
+        by = db.get(User, row.decision_by) if row.decision_by else None
+        who = f" by {by.name}" if by else ""
+        raise ApiError(code, f"This was already {row.status.lower()}{who}.", 409)
+
+
 def _decision(db, current, cand: EntityCandidate, status: str, note: str | None = None):
-    if cand.status not in ("PENDING", "DEFERRED"):
-        raise ApiError("CANDIDATE_ALREADY_REVIEWED",
-                       f"Candidate {cand.id} is already {cand.status.lower()}.", 409)
-    cand.status = status
-    cand.decision_by = current.user.id
-    cand.decided_at = datetime.now(timezone.utc)
-    cand.decision_note = note
+    _decide(db, current, cand, status, open_statuses=("PENDING", "DEFERRED"), decision_note=note)
 
 
 def _fold_aliases(entity: Entity, names) -> None:
@@ -856,9 +874,8 @@ def reject_entity_candidate(db: Session, doc: Document, cand: EntityCandidate,
     db.flush()
     # Relationships that depend on a rejected endpoint can never be confirmed.
     for rel in db.scalars(select(RelationshipCandidate).where(
+            RelationshipCandidate.document_id == doc.id,
             RelationshipCandidate.status == "PENDING")).all():
-        if rel.document_id != doc.id:
-            continue
         if rel.source_candidate_id == cand.id or rel.target_candidate_id == cand.id:
             rel.status = "REJECTED"
             rel.decision_by = current.user.id
@@ -891,9 +908,7 @@ def accept_relationship_candidate(db: Session, doc: Document, rel: RelationshipC
             raise ApiError("CANDIDATE_NOT_CONFIRMED",
                            "Both endpoint entities must be accepted before the "
                            "relationship can be confirmed.", 409)
-    if rel.status != "PENDING":
-        raise ApiError("CANDIDATE_ALREADY_REVIEWED",
-                       f"Relationship candidate {rel.id} is already {rel.status.lower()}.", 409)
+    _decide(db, current, rel, "ACCEPTED")
     case = doc.case
     # Deterministic dedup: one confirmed relationship per
     # (case, source entity, target entity, type).
@@ -925,9 +940,6 @@ def accept_relationship_candidate(db: Session, doc: Document, rel: RelationshipC
     meta = dict(existing.meta or {})
     meta["source_evidence_id"] = ev.id
     existing.meta = meta
-    rel.status = "ACCEPTED"
-    rel.decision_by = current.user.id
-    rel.decided_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(rel)
     record_audit(db, current, "RELATIONSHIP_ACCEPTED", "relationship_candidate", str(rel.id),
@@ -939,13 +951,7 @@ def accept_relationship_candidate(db: Session, doc: Document, rel: RelationshipC
 
 def reject_relationship_candidate(db: Session, doc: Document, rel: RelationshipCandidate,
                                   current: CurrentUser, note: str | None = None) -> RelationshipCandidate:
-    if rel.status != "PENDING":
-        raise ApiError("CANDIDATE_ALREADY_REVIEWED",
-                       f"Relationship candidate {rel.id} is already {rel.status.lower()}.", 409)
-    rel.status = "REJECTED"
-    rel.decision_by = current.user.id
-    rel.decided_at = datetime.now(timezone.utc)
-    rel.decision_note = note
+    _decide(db, current, rel, "REJECTED", decision_note=note)
     db.commit()
     db.refresh(rel)
     record_audit(db, current, "RELATIONSHIP_REJECTED", "relationship_candidate", str(rel.id),
@@ -956,9 +962,7 @@ def reject_relationship_candidate(db: Session, doc: Document, rel: RelationshipC
 
 def accept_match(db: Session, doc: Document, match: EntityMatchSuggestion,
                  current: CurrentUser) -> EntityMatchSuggestion:
-    if match.status != "PENDING":
-        raise ApiError("MATCH_ALREADY_REVIEWED",
-                       f"Match suggestion {match.id} is already {match.status.lower()}.", 409)
+    _decide(db, current, match, "ACCEPTED", code="MATCH_ALREADY_REVIEWED")
     cand = match.candidate
     if cand.status not in ("PENDING", "DEFERRED"):
         raise ApiError("MATCH_NOT_ALLOWED",
@@ -982,9 +986,6 @@ def accept_match(db: Session, doc: Document, match: EntityMatchSuggestion,
     if entity.entity_type == "location":
         _ensure_location_row(db, case, entity.canonical_name)
         _backfill_claim_locations(db, case, entity)
-    match.status = "ACCEPTED"
-    match.decision_by = current.user.id
-    match.decided_at = datetime.now(timezone.utc)
     # Phase 2: a candidate may carry several RANKED suggestions. Accepting
     # one resolves the candidate, so its remaining PENDING alternatives
     # are superseded by this decision — they can no longer be offered as
@@ -996,7 +997,7 @@ def accept_match(db: Session, doc: Document, match: EntityMatchSuggestion,
             EntityMatchSuggestion.id != match.id)).all():
         s.status = "SUPERSEDED"
         s.decision_by = current.user.id
-        s.decided_at = match.decided_at
+        s.decided_at = cand.decided_at
         superseded.append(s.id)
     db.commit()
     db.refresh(match)
@@ -1011,12 +1012,7 @@ def accept_match(db: Session, doc: Document, match: EntityMatchSuggestion,
 
 def reject_match(db: Session, doc: Document, match: EntityMatchSuggestion,
                  current: CurrentUser) -> EntityMatchSuggestion:
-    if match.status != "PENDING":
-        raise ApiError("MATCH_ALREADY_REVIEWED",
-                       f"Match suggestion {match.id} is already {match.status.lower()}.", 409)
-    match.status = "REJECTED"
-    match.decision_by = current.user.id
-    match.decided_at = datetime.now(timezone.utc)
+    _decide(db, current, match, "REJECTED", code="MATCH_ALREADY_REVIEWED")
     db.commit()
     db.refresh(match)
     record_audit(db, current, "ENTITY_MATCH_REJECTED", "entity_match_suggestion", str(match.id),

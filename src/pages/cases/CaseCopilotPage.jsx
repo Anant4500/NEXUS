@@ -13,6 +13,7 @@ import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { copilotService, V1Error } from '@/services/v1';
+import { useCanEdit } from '@/components/cases/EditOnly';
 import { useCaseFile } from './CaseLayout';
 
 const LANGUAGE_NAMES = { en: 'English', hi: 'Hindi', mr: 'Marathi', ur: 'Urdu' };
@@ -137,6 +138,7 @@ function StructuredFacts({ data }) {
 
 export function CaseCopilotPage() {
   const { caseFile: c } = useCaseFile();
+  const canEdit = useCanEdit();
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -155,7 +157,7 @@ export function CaseCopilotPage() {
 
   const submit = async (text) => {
     const q = (text ?? question).trim();
-    if (!q || asking) return;
+    if (!q || asking || !canEdit) return;
     setAsking(true);
     setAskError(null);
     try {
@@ -185,7 +187,7 @@ export function CaseCopilotPage() {
     );
   }
 
-  const forbidden = askError instanceof V1Error && askError.status === 403;
+  const forbidden = !canEdit || (askError instanceof V1Error && askError.status === 403);
   const st = STATUS_PRESENTATION[answer?.status] || STATUS_PRESENTATION.error;
 
   return (
@@ -230,7 +232,7 @@ export function CaseCopilotPage() {
             {question.length}/500 · Ctrl/⌘+Enter to ask · read-only — asking never writes to the case
           </p>
 
-          {suggested.length > 0 && (
+          {!forbidden && suggested.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="label-micro">Suggested</span>
               {suggested.map((s) => (

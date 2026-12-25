@@ -67,8 +67,13 @@ export function rejectMatch(documentId, matchId) {
   return request('post', `/documents/${documentId}/extraction/matches/${matchId}/reject`);
 }
 
+/** Allowed for whoever uploaded the file, and for the case lead. */
+export function deleteDocument(caseId, documentId) {
+  return request('delete', `/cases/${caseId}/documents/${documentId}`);
+}
+
 export default {
-  uploadDocument, listCaseDocuments, getDocument, getDocumentStatus,
+  deleteDocument, uploadDocument, listCaseDocuments, getDocument, getDocumentStatus,
   processDocument, getExtraction,
   acceptCandidate, rejectCandidate, deferCandidate,
   acceptRelationship, rejectRelationship, acceptMatch, rejectMatch,

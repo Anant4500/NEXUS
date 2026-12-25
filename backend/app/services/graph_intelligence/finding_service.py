@@ -77,9 +77,12 @@ def load_case_records(db: Session, case_id: int
              for r in rels])
 
 
-def load_merged_records(db: Session) -> tuple[list[EntityRecord], list[RelationshipRecord]]:
-    entities = db.execute(select(Entity).order_by(Entity.id)).scalars().all()
-    rels = db.execute(select(Relationship).order_by(Relationship.id)).scalars().all()
+def load_merged_records(db: Session, case_ids: set[int]
+                        ) -> tuple[list[EntityRecord], list[RelationshipRecord]]:
+    entities = db.execute(select(Entity).where(Entity.case_id.in_(case_ids))
+                          .order_by(Entity.id)).scalars().all()
+    rels = db.execute(select(Relationship).where(Relationship.case_id.in_(case_ids))
+                      .order_by(Relationship.id)).scalars().all()
     return ([EntityRecord(e.id, e.case_id, e.entity_type, e.canonical_name)
              for e in entities],
             [RelationshipRecord(r.id, r.case_id, r.source_entity_id,
@@ -116,14 +119,17 @@ def load_accepted_candidates(db: Session, case_ids: list[int] | None = None
     return mapping
 
 
-def build_graphs(db: Session, case_id: int):
+def build_graphs(db: Session, case_id: int, visible_ids: set[int]):
     """Case graph + merged (cross-case) graph for one case, from confirmed
-    rows only. Returns (case_graph, merged_graph, entities, relationships,
+    rows only. The merged graph holds only ``visible_ids``: anything derived
+    from another case, even a count, would tell the reader that it exists
+    (see ``case_access.comparable_case_ids``). Returns (case_graph, merged_graph, entities, relationships,
     current_version)."""
     entities, rels = load_case_records(db, case_id)
-    m_entities, m_rels = load_merged_records(db)
-    ev_index = load_evidence_index(db, case_ids=None)
-    accepted = load_accepted_candidates(db, case_ids=None)
+    visible = sorted({case_id, *visible_ids})
+    m_entities, m_rels = load_merged_records(db, visible)
+    ev_index = load_evidence_index(db, case_ids=visible)
+    accepted = load_accepted_candidates(db, case_ids=visible)
     case_graph = build_case_graph(entities, rels, ev_index, accepted)
     merged = build_merged_graph(m_entities, m_rels, ev_index, accepted)
     version = compute_graph_version(entities, rels)
@@ -348,7 +354,12 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
                        f"to analyze ({len(entities)} entities, "
                        f"{len(rels)} relationships).", 409)
 
-    case_graph, merged, _, _, version = build_graphs(db, case.id)
+    # Stored findings are read by the whole team, so they may draw only on
+    # what every member can see. Links to other cases are worked out per
+    # viewer instead (GET /graph/cross-case).
+    from ..case_access import comparable_case_ids
+    visible = comparable_case_ids(db, case)
+    case_graph, merged, _, _, version = build_graphs(db, case.id, visible)
     if case_graph.is_insufficient():
         record_audit(db, current_user, "GRAPH_ANALYSIS_STARTED",
                      "case", str(case.id),
@@ -384,8 +395,8 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
                            "confirmed_relationships": case_graph.edge_count,
                            "graph_version": version})
     try:
-        case_number_by_id = {c.id: c.case_number for c in
-                             db.execute(select(Case)).scalars().all()}
+        case_number_by_id = dict(db.execute(
+            select(Case.id, Case.case_number).where(Case.id.in_(visible))).all())
         generated = _all_findings(case_graph, merged, case.id, case_number_by_id)
         for f in generated:
             db.add(GraphFinding(case_id=case.id, graph_version=version, **f))

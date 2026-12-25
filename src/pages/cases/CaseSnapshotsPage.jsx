@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/context/ToastContext';
+import { EditOnly } from '@/components/cases/EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService, V1Error } from '@/services/v1';
 import { FreshnessBadge } from '@/components/cases/FreshnessBadge';
@@ -153,18 +154,20 @@ export function CaseSnapshotsPage() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="Label (optional)"
-            maxLength={255}
-            className="h-8 w-44 rounded-md border border-line bg-surface px-2.5 text-[12.5px] text-navy-800 outline-none placeholder:text-navy-300 focus:border-line-strong"
-          />
-          <Button size="md" icon={Camera} loading={capturing} onClick={capture}>
-            Capture snapshot
-          </Button>
-        </div>
+        <EditOnly>
+          <div className="flex items-center gap-2">
+            <input
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Label (optional)"
+              maxLength={255}
+              className="h-8 w-44 rounded-md border border-line bg-surface px-2.5 text-[12.5px] text-navy-800 outline-none placeholder:text-navy-300 focus:border-line-strong"
+            />
+            <Button size="md" icon={Camera} loading={capturing} onClick={capture}>
+              Capture snapshot
+            </Button>
+          </div>
+        </EditOnly>
       </div>
 
       {snaps.length === 0 ? (

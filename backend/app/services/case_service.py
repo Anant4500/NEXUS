@@ -13,21 +13,23 @@ from sqlalchemy.orm import Session
 from ..core.errors import ApiError
 from ..models import Case, User
 from ..repositories import case_repository as repo
+from . import case_access, case_team
 from ..schemas.v1 import (CaseDetail, CaseListItem, CrossCaseLink)
 
 
 def list_cases_out(db: Session, only_ids: list[int] | None = None) -> list[CaseListItem]:
-    """Case registry. ``only_ids=None`` means unrestricted (supervisor /
-    admin / analyst); otherwise only those case ids are listed — the
-    stage-7 access model keeps other investigators' cases invisible."""
+    """Case registry. ``only_ids=None`` means every case; otherwise only
+    those, which is how cases stay invisible to people not on the team."""
+    cases = repo.list_cases(db, only_ids)
+    teams = case_team.leads_and_sizes(db, [c.id for c in cases])
     out = []
-    for case in repo.list_cases(db):
-        if only_ids is not None and case.id not in only_ids:
-            continue
+    for case in cases:
+        leads, size = teams.get(case.id, ([], 0))
         out.append(CaseListItem(
             **{c.name: getattr(case, c.name) for c in case.__table__.columns},
             counts=repo.counts_for(case),
             latest_event_at=repo.latest_event_at(case),
+            lead_names=leads, team_size=size,
         ))
     return out
 
@@ -48,13 +50,10 @@ def open_case(db: Session, *, case_number: str | None, title: str,
     raise ApiError("CASE_EXISTS", f"Case number {number.upper()} is already taken.", 409)
 
 
-def get_case_detail(db: Session, case_id: int,
-                    allowed_ids: list[int] | None = None) -> CaseDetail:
+def get_case_detail(db: Session, case_id: int, user: User) -> CaseDetail:
+    """The caller must already have checked that ``user`` may see the case."""
     case = repo.get_case(db, case_id)
-    if case is None:
-        from ..core.errors import not_found
-
-        not_found("CASE_NOT_FOUND", "No case with this id.")
+    leads, team_size = case_team.leads_and_sizes(db, [case_id]).get(case_id, ([], 0))
 
     degrees = repo.entity_degrees(case)
     key_entities = [
@@ -70,12 +69,15 @@ def get_case_detail(db: Session, case_id: int,
         for ev in reversed(repo.timeline_events(db, case)[:8])
     ]
     links = [CrossCaseLink(**{**l, "shared_count": len(l.get("shared_entities", []))})
-             for l in repo.cross_case_links(db, case, allowed_ids=allowed_ids)]
+             for l in repo.cross_case_links(
+                 db, case, case_access.comparable_case_ids(db, case, user))]
 
     return CaseDetail(
         **{c.name: getattr(case, c.name) for c in case.__table__.columns},
         created_by_name=case.created_by_name,
         counts=repo.counts_for(case),
+        my_access=case_access.my_access(db, case, user),
+        lead_names=leads, team_size=team_size,
         key_entities=key_entities,
         cross_case_links=links,
         latest_events=latest,

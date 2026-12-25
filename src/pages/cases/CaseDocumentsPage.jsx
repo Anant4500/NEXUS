@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, RefreshCw, Upload, Loader2, AlertTriangle } from 'lucide-react';
+import { FileText, RefreshCw, Trash2, Upload, Loader2, AlertTriangle } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, IconButton } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { documentService, V1Error } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
@@ -42,14 +45,20 @@ function StatusPill({ status }) {
 
 export function CaseDocumentsPage() {
   const { caseFile: c } = useCaseFile();
+  const { user: me } = useAuth();
   const toast = useToast();
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState(null); // the document to confirm
+  const [busy, setBusy] = useState(false);
+  const canEdit = c.my_access.can_edit;
 
   const { data, error, loading, reload } = useCnaResource(
     useCallback(() => documentService.listCaseDocuments(c.id), [c.id]),
     [c.id]
   );
+
+  useAutoRefresh(reload); // teammates upload too
 
   const inFlight = (data || []).some(
     (d) => d.processing_status === 'PROCESSING' || d.processing_status === 'UPLOADED'
@@ -95,6 +104,20 @@ export function CaseDocumentsPage() {
     }
   };
 
+  const onDelete = async () => {
+    setBusy(true);
+    try {
+      await documentService.deleteDocument(c.id, deleting.id);
+      toast.success(`${deleting.filename} was deleted`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+      setDeleting(null);
+      reload();
+    }
+  };
+
   const docs = data || [];
 
   return (
@@ -106,13 +129,15 @@ export function CaseDocumentsPage() {
             {docs.length} in this case · processing runs asynchronously; each document reports its real persisted state.
           </p>
         </div>
-        <Button
-          icon={uploading ? Loader2 : Upload}
-          loading={uploading}
-          onClick={() => fileRef.current?.click()}
-        >
-          Upload document
-        </Button>
+        {canEdit && (
+          <Button
+            icon={uploading ? Loader2 : Upload}
+            loading={uploading}
+            onClick={() => fileRef.current?.click()}
+          >
+            Upload document
+          </Button>
+        )}
         <input
           ref={fileRef}
           type="file"
@@ -192,13 +217,26 @@ export function CaseDocumentsPage() {
                         <span className="text-navy-300">—</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-navy-400">{formatDateTime(d.uploaded_at)}</td>
+                    <td className="px-3 py-2.5 text-navy-400">
+                      {d.uploaded_by_name && <span className="block text-navy-700">{d.uploaded_by_name}</span>}
+                      {formatDateTime(d.uploaded_at)}
+                    </td>
                     <td className="px-4 py-2.5 text-right">
-                      {d.processing_status === 'FAILED' && (
+                      <div className="flex justify-end gap-1.5">
+                      {canEdit && d.processing_status === 'FAILED' && (
                         <Button variant="outline" size="sm" icon={RefreshCw} onClick={() => onRetry(d)}>
                           Retry
                         </Button>
                       )}
+                      {canEdit && (d.uploaded_by === me.id || c.my_access.can_manage) && (
+                        <IconButton
+                          icon={Trash2}
+                          size="iconSm"
+                          label={`Delete ${d.filename}`}
+                          onClick={() => setDeleting(d)}
+                        />
+                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -220,9 +258,19 @@ export function CaseDocumentsPage() {
         <EmptyState
           icon={FileText}
           title="No documents yet"
-          description="Upload PDF, TXT, CSV or JSON documents to start extraction. The investigator only uploads — processing, extraction and review happen through the pipeline."
+          description="Upload PDF, TXT or CSV documents to start extraction. The investigator only uploads — processing, extraction and review happen through the pipeline."
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        onConfirm={onDelete}
+        title="Delete this file?"
+        message={`${deleting?.filename} and everything still waiting for review from it will be deleted for the whole team. This cannot be undone. Items that were already accepted stay in the case.`}
+        confirmLabel="Delete file"
+        loading={busy}
+      />
     </div>
   );
 }

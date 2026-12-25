@@ -30,7 +30,7 @@ from ...security.rbac import CurrentUser, get_current_user, require_roles
 from ...services.graph_intelligence import endpoints as gp
 from ...services.graph_intelligence.finding_service import (
     apply_review, list_findings, require_finding, run_analysis)
-from ...services.case_access import require_case_access
+from ...services.case_access import comparable_case_ids, require_case_access
 from ...services.graph_intelligence.graph_builder import MAX_PATH_DEPTH, MAX_PATHS
 from .deps import get_db_checked
 
@@ -41,7 +41,7 @@ router = APIRouter(tags=["graph-intelligence"])
              summary="Run graph analysis and persist findings")
 def analyze_case_graph(case_id: int,
                        db: Session = Depends(get_db_checked),
-                       current: CurrentUser = Depends(require_roles("ANALYST"))):
+                       current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     case = require_case_access(db, case_id, current)
     out = run_analysis(db, case, current)
     from ...services.case_analysis import analysis_block
@@ -68,7 +68,7 @@ def graph_findings(case_id: int,
 def review_finding(case_id: int, finding_id: int,
                    body: ReviewDecision | None = None,
                    db: Session = Depends(get_db_checked),
-                   current: CurrentUser = Depends(require_roles("ANALYST"))):
+                   current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     case = require_case_access(db, case_id, current)
     finding = require_finding(db, case_id, finding_id)
     return apply_review(db, case, finding, current, "reviewed",
@@ -81,7 +81,7 @@ def review_finding(case_id: int, finding_id: int,
 def dismiss_finding(case_id: int, finding_id: int,
                     body: ReviewDecision | None = None,
                     db: Session = Depends(get_db_checked),
-                    current: CurrentUser = Depends(require_roles("ANALYST"))):
+                    current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     case = require_case_access(db, case_id, current)
     finding = require_finding(db, case_id, finding_id)
     return apply_review(db, case, finding, current, "dismissed",
@@ -94,7 +94,7 @@ def graph_metrics(case_id: int,
                   db: Session = Depends(get_db_checked),
                   current: CurrentUser = Depends(get_current_user)):
     case = require_case_access(db, case_id, current)
-    out = gp.get_metrics(db, case_id)
+    out = gp.get_metrics(db, case_id, comparable_case_ids(db, case, current.user))
     from ...services.case_analysis import analysis_block
     out["analysis"] = analysis_block(db, case)
     return out
@@ -106,7 +106,7 @@ def graph_bridges(case_id: int,
                   db: Session = Depends(get_db_checked),
                   current: CurrentUser = Depends(get_current_user)):
     case = require_case_access(db, case_id, current)
-    out = gp.get_bridges(db, case_id)
+    out = gp.get_bridges(db, case_id, comparable_case_ids(db, case, current.user))
     from ...services.case_analysis import analysis_block
     out["analysis"] = analysis_block(db, case)
     return out
@@ -118,7 +118,7 @@ def graph_clusters(case_id: int,
                    db: Session = Depends(get_db_checked),
                    current: CurrentUser = Depends(get_current_user)):
     case = require_case_access(db, case_id, current)
-    out = gp.get_clusters(db, case_id)
+    out = gp.get_clusters(db, case_id, comparable_case_ids(db, case, current.user))
     from ...services.case_analysis import analysis_block
     out["analysis"] = analysis_block(db, case)
     return out
@@ -130,11 +130,8 @@ def graph_cross_case(case_id: int,
                      db: Session = Depends(get_db_checked),
                      current: CurrentUser = Depends(get_current_user)):
     case = require_case_access(db, case_id, current)
-    from ...services import case_access
     from ...services.case_analysis import analysis_block
-    out = gp.get_cross_case(
-        db, case_id,
-        allowed_ids=case_access.accessible_case_ids(db, current.user))
+    out = gp.get_cross_case(db, case_id, comparable_case_ids(db, case, current.user))
     out["analysis"] = analysis_block(db, case)
     return out
 

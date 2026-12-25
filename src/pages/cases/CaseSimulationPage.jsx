@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Field } from '@/components/ui/Input';
 import { DataTable } from '@/components/tables/DataTable';
+import { EditOnly } from '@/components/cases/EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
@@ -75,35 +76,37 @@ export function CaseSimulationPage() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader
-          title="New scenario"
-          subtitle="Record a counterfactual to evaluate — the impact engine that scores it lands in a later stage"
-        />
-        <div className="flex flex-col gap-3 p-4 pt-1 md:flex-row md:items-end">
-          <div className="flex-1">
-            <Field label="Scenario name" required>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. If the Industrial Area sighting is excluded"
-              />
-            </Field>
+      <EditOnly>
+        <Card>
+          <CardHeader
+            title="New scenario"
+            subtitle="Record a counterfactual to evaluate — the impact engine that scores it lands in a later stage"
+          />
+          <div className="flex flex-col gap-3 p-4 pt-1 md:flex-row md:items-end">
+            <div className="flex-1">
+              <Field label="Scenario name" required>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. If the Industrial Area sighting is excluded"
+                />
+              </Field>
+            </div>
+            <div className="flex-1">
+              <Field label="Description">
+                <Input
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="What is being tested"
+                />
+              </Field>
+            </div>
+            <Button icon={Play} onClick={submit} disabled={saving || !name.trim()}>
+              {saving ? 'Saving…' : 'Record scenario'}
+            </Button>
           </div>
-          <div className="flex-1">
-            <Field label="Description">
-              <Input
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="What is being tested"
-              />
-            </Field>
-          </div>
-          <Button icon={Play} onClick={submit} disabled={saving || !name.trim()}>
-            {saving ? 'Saving…' : 'Record scenario'}
-          </Button>
-        </div>
-      </Card>
+        </Card>
+      </EditOnly>
 
       <Card>
         <CardHeader

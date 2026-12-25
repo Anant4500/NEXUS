@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import (JSON, Boolean, Float, ForeignKey, Integer,
-                        String, Text, false)
+                        String, Text, UniqueConstraint, false)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.database import Base, UtcDateTime
@@ -90,7 +90,8 @@ class Case(Base):
     # OPEN | ACTIVE | ON_HOLD | CLOSED | ARCHIVED
     priority: Mapped[str] = mapped_column(String(16), default="MEDIUM", nullable=False)
     # LOW | MEDIUM | HIGH | CRITICAL
-    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # True only for the seeded demonstration cases, which everyone can see.
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
@@ -127,6 +128,30 @@ class Case(Base):
     investigation_hypotheses: Mapped[list["InvestigationHypothesis"]] = relationship(back_populates="case", cascade="all, delete-orphan")
     evidence_claims: Mapped[list["EvidenceClaim"]] = relationship(back_populates="case", cascade="all, delete-orphan")
     snapshots: Mapped[list["CaseSnapshot"]] = relationship(back_populates="case", cascade="all, delete-orphan")
+    members: Mapped[list["CaseMember"]] = relationship(back_populates="case", cascade="all, delete-orphan")
+
+
+class CaseMember(Base):
+    """One person on a case's team."""
+
+    __tablename__ = "case_member"
+    __table_args__ = (UniqueConstraint("case_id", "user_id", name="uq_case_member"),
+                      Base.__table_args__)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    case_id: Mapped[int] = mapped_column(
+        ForeignKey("case.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), index=True, nullable=False)
+    role: Mapped[str] = mapped_column(String(16), default="MEMBER", nullable=False)
+    # LEAD | MEMBER
+    added_by: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    added_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, nullable=False)
+
+    case: Mapped["Case"] = relationship(back_populates="members")
+    user: Mapped["User"] = relationship(foreign_keys=[user_id])
+    adder: Mapped["User | None"] = relationship(foreign_keys=[added_by])
 
 
 # ----------------------------------------------------------------- documents

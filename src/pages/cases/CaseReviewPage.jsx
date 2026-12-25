@@ -20,6 +20,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/context/ToastContext';
+import { EditOnly, useCanEdit } from '@/components/cases/EditOnly';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, documentService, V1Error } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
@@ -63,6 +65,7 @@ function Confidence({ value }) {
 }
 
 function RowActions({ busy, onConfirm, onReject, onDefer, confirmLabel = 'Confirm', rejectLabel = 'Reject' }) {
+  if (!useCanEdit()) return null;
   return (
     <div className="flex items-center gap-1.5">
       <Button size="sm" variant="primary" loading={busy === 'accept'} icon={Check} onClick={onConfirm}>
@@ -83,16 +86,15 @@ function RowActions({ busy, onConfirm, onReject, onDefer, confirmLabel = 'Confir
 export function CaseReviewPage() {
   const { caseFile: c } = useCaseFile();
   const toast = useToast();
-  const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(null);
   const [running, setRunning] = useState(false);
 
   const { data: q, error, loading, reload } = useCnaResource(
-    useCallback(() => analysisService.getReviewQueue(c.id), [c.id, reloadKey]),
-    [c.id, reloadKey]
+    useCallback(() => analysisService.getReviewQueue(c.id), [c.id]),
+    [c.id]
   );
 
-  const bump = () => setReloadKey((k) => k + 1);
+  useAutoRefresh(reload); // items disappear here once a teammate decides them
 
   const act = async (label, fn) => {
     setBusy(label);
@@ -139,9 +141,11 @@ export function CaseReviewPage() {
           </p>
         </div>
         {emptyQueue && (
-          <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
-            Run intelligence
-          </Button>
+          <EditOnly>
+            <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
+              Run intelligence
+            </Button>
+          </EditOnly>
         )}
       </div>
 

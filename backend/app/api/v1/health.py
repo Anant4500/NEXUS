@@ -56,8 +56,7 @@ def _storage_status() -> dict:
         storage = get_storage()
         out["backend"] = (settings.storage_backend or "local").lower()
         if out["backend"] == "local":
-            out["root"] = storage.root  # type: ignore[attr-defined]
-            out["reachable"] = os.path.isdir(storage.root)  # type: ignore[attr-defined]
+           out["reachable"] = os.path.isdir(storage.root)  # type: ignore[attr-defined]
         else:
             # S3: head the bucket to prove credentials/network without
             # touching any object.

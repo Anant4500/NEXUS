@@ -119,6 +119,7 @@ def _spec_case(db: Session, number: str, title: str, description: str,
     case = Case(case_number=number, title=title,
                 description=SYNTHETIC + description,
                 status=status, priority=priority, created_by=creator.id,
+                is_synthetic=True,
                 created_at=base, updated_at=base + timedelta(hours=3))
     db.add(case)
     db.flush()
@@ -455,6 +456,7 @@ def seed_meridian(db: Session, users: list[User]) -> None:
                                         "social media. All records fictional; phone numbers "
                                         "from reserved ranges.",
                 status="ACTIVE", priority="CRITICAL", created_by=investigator.id,
+                is_synthetic=True,
                 created_at=base - timedelta(days=30), updated_at=base)
     db.add(case)
     db.flush()

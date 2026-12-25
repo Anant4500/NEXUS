@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/LoadingState';
+import { EditOnly } from './EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { graphService } from '@/services/v1';
 import { useToast } from '@/context/ToastContext';
@@ -136,7 +137,7 @@ export function FindingRow({
           </Button>
         )}
         {finding.status === 'ACTIVE' && (
-          <>
+          <EditOnly>
             <Button
               variant="ghost"
               size="sm"
@@ -155,7 +156,7 @@ export function FindingRow({
             >
               Dismiss
             </Button>
-          </>
+          </EditOnly>
         )}
       </div>
     </li>
@@ -297,14 +298,16 @@ export function GraphFindingsPanel({ caseId, onHighlight, onAnalyzedChange, onRe
                   : 'up to date'}
               </Badge>
             )}
-            <Button
-              size="sm"
-              icon={analyzing ? null : Network}
-              loading={analyzing}
-              onClick={runAnalysis}
-            >
-              {analyzing ? 'Analyzing…' : analyzed ? 'Re-analyze' : 'Analyze Network'}
-            </Button>
+            <EditOnly>
+              <Button
+                size="sm"
+                icon={analyzing ? null : Network}
+                loading={analyzing}
+                onClick={runAnalysis}
+              >
+                {analyzing ? 'Analyzing…' : analyzed ? 'Re-analyze' : 'Analyze Network'}
+              </Button>
+            </EditOnly>
           </div>
         }
       />

@@ -440,28 +440,21 @@ def test_two_user_isolation(client, auth, investigator_b, analyst):
     numbers = {c["case_number"] for c in r.json()}
     assert case["case_number"] not in numbers
 
-    # the demo case (owned by A) is likewise invisible to B
-    r = client.get("/api/v1/cases", headers=auth)
+    # demonstration cases, on the other hand, are open to everyone
     demo = next(c for c in r.json()
                 if c["case_number"] == "CASE-DEMO-END2END-01")
     r = client.get(f"/api/v1/cases/{demo['id']}/summary", headers=investigator_b)
-    assert r.status_code == 404
-    r = client.post(f"/api/v1/cases/{demo['id']}/graph/build",
-                    headers=investigator_b)
-    assert r.status_code == 404
+    assert r.status_code == 200
 
     # unauthenticated: 401 everywhere
     assert client.get(f"/api/v1/cases/{case_id}").status_code == 401
     assert client.post(f"/api/v1/cases/{case_id}/analysis/run").status_code \
         == 401
 
-    # ANALYST: read access to any case (200 — not 404: analysts
-    # legitimately know cases), but data-mutating intelligence actions
-    # are role-restricted (403, per the role matrix)
+    # ANALYST: reads the cases they are on, and changes nothing
+    # (test_case_team.py covers every route)
     assert client.get(f"/api/v1/cases/{case_id}/summary",
-                      headers=analyst).status_code == 200
-    assert client.get(f"/api/v1/cases/{case_id}/graph",
-                      headers=analyst).status_code == 200
+                      headers=analyst).status_code == 404
     assert client.post(f"/api/v1/cases/{case_id}/analysis/run",
                        headers=analyst).status_code == 403
     r = client.post(f"/api/v1/cases/{case_id}/process", headers=analyst)

@@ -1,5 +1,7 @@
 """Thin, DB-backed analysis endpoints used by the graph-intelligence router.
 
+``visible_ids`` are the cases the caller may see; nothing outside them is loaded.
+
 Each function loads confirmed rows, builds the graph(s) and serializes the
 engine output to plain dicts. The router stays free of algorithm code.
 """
@@ -42,8 +44,8 @@ def _require_entity(db: Session, case_id: int, entity_id: int) -> Entity:
               f"Entity {entity_id} not found in this case.")
 
 
-def get_metrics(db: Session, case_id: int) -> dict:
-    case_graph, merged, _, _, version = build_graphs(db, case_id)
+def get_metrics(db: Session, case_id: int, visible_ids: set[int]) -> dict:
+    case_graph, merged, _, _, version = build_graphs(db, case_id, visible_ids)
     metrics_list = compute_metrics(case_graph, merged, case_id)
     return {
         "graph_version": version,
@@ -62,8 +64,8 @@ def get_metrics(db: Session, case_id: int) -> dict:
     }
 
 
-def get_bridges(db: Session, case_id: int) -> dict:
-    case_graph, merged, _, _, version = build_graphs(db, case_id)
+def get_bridges(db: Session, case_id: int, visible_ids: set[int]) -> dict:
+    case_graph, merged, _, _, version = build_graphs(db, case_id, visible_ids)
     bridges = analyze_bridges(case_graph, merged_reach(case_graph, merged))
     return {
         "graph_version": version,
@@ -82,8 +84,8 @@ def get_bridges(db: Session, case_id: int) -> dict:
     }
 
 
-def get_clusters(db: Session, case_id: int) -> dict:
-    case_graph, merged, _, _, version = build_graphs(db, case_id)
+def get_clusters(db: Session, case_id: int, visible_ids: set[int]) -> dict:
+    case_graph, merged, _, _, version = build_graphs(db, case_id, visible_ids)
     bridges = analyze_bridges(case_graph, merged_reach(case_graph, merged))
     bridges_by_node = {b.node_id: {"display_name": b.display_name,
                                    "bridge_score": b.bridge_score}
@@ -103,14 +105,9 @@ def get_clusters(db: Session, case_id: int) -> dict:
     }
 
 
-def get_cross_case(db: Session, case_id: int,
-                   allowed_ids: list[int] | None = None) -> dict:
-    case_graph, merged, _, _, version = build_graphs(db, case_id)
+def get_cross_case(db: Session, case_id: int, visible_ids: set[int]) -> dict:
+    case_graph, merged, _, _, version = build_graphs(db, case_id, visible_ids)
     results = analyze_cross_case(merged, _case_numbers(db), case_id)
-    if allowed_ids is not None:
-        # stage 7: never reveal cross-case links to cases the caller
-        # cannot access (existence must not leak through the graph)
-        results = [cc for cc in results if cc.case_b_id in allowed_ids]
     return {
         "graph_version": version,
         "connections": [
@@ -133,7 +130,8 @@ def get_paths(db: Session, case_id: int, source_entity_id: int,
     if source.id == target.id:
         raise ApiError("INVALID_PATH_REQUEST",
                        "Source and target must be two different entities.", 400)
-    case_graph, merged, _, _, version = build_graphs(db, case_id)
+    # Paths stay inside the case, so no other case is needed.
+    case_graph, _, _, _, version = build_graphs(db, case_id, {case_id})
     s, t = f"e{source.id}", f"e{target.id}"
     results = find_paths(case_graph, s, t, max_depth=max_depth,
                          max_paths=max_paths)

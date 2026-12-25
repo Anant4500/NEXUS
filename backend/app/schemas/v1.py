@@ -121,6 +121,47 @@ class CaseCounts(BaseModel):
 class CaseListItem(CaseOut):
     counts: CaseCounts
     latest_event_at: datetime | None = None
+    lead_names: list[str] = []
+    team_size: int = 0
+
+
+class MyAccess(BaseModel):
+    """What the signed-in user may do in a case."""
+    team_role: str | None          # LEAD | MEMBER | None (oversight or demo)
+    can_edit: bool
+    can_manage: bool
+
+
+TeamRole = Literal["LEAD", "MEMBER"]
+
+
+class TeamMemberOut(BaseModel):
+    user_id: int
+    name: str
+    email: str
+    officer_id: str | None
+    account_role: str
+    account_status: str
+    team_role: str
+    added_at: datetime
+    added_by_name: str | None
+
+
+class TeamMemberIn(BaseModel):
+    user_id: int
+    team_role: TeamRole = "MEMBER"
+
+
+class TeamRoleIn(BaseModel):
+    team_role: TeamRole
+
+
+class PersonOut(ORMModel):
+    id: int
+    name: str
+    email: str
+    officer_id: str | None
+    role: str
 
 
 class CrossCaseLink(BaseModel):
@@ -134,6 +175,9 @@ class CrossCaseLink(BaseModel):
 
 class CaseDetail(CaseOut):
     counts: CaseCounts
+    my_access: MyAccess
+    lead_names: list[str]
+    team_size: int
     key_entities: list[dict[str, Any]]
     cross_case_links: list[CrossCaseLink]
     latest_events: list[dict[str, Any]]
@@ -198,6 +242,7 @@ class DocumentOut(ORMModel):
     # their defaults; the storage path itself is never exposed).
     mime_type: str | None = None
     file_hash: str | None = Field(default=None, validation_alias="sha256")
+    uploaded_by: int | None = None
     uploaded_by_name: str | None = None
     processed_at: datetime | None = None
     processing_error: str | None = None
@@ -377,6 +422,7 @@ class EntityCandidateOut(ORMModel):
     extraction_method: str
     status: str
     accepted_entity_id: int | None = None
+    decided_by_name: str | None = None
     decided_at: datetime | None = None
     decision_note: str | None = None
     match: MatchSuggestionOut | None = None
@@ -399,6 +445,7 @@ class RelationshipCandidateOut(ORMModel):
     source_snippet: str | None
     extraction_method: str
     status: str
+    decided_by_name: str | None = None
     decided_at: datetime | None = None
     decision_note: str | None = None
     source_name: str | None = None
@@ -442,6 +489,7 @@ class DocumentDetailOut(BaseModel):
 
 
 class ExtractionOut(BaseModel):
+    document: DocumentOut
     summary: ExtractionSummaryOut
     entities: list[EntityCandidateOut]
     relationships: list[RelationshipCandidateOut]

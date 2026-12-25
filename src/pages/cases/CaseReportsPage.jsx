@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/context/ToastContext';
+import { EditOnly } from '@/components/cases/EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, investigationService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
@@ -114,9 +115,11 @@ export function CaseReportsPage() {
             {summary?.case_number} · compiled from the case record at {formatDateTime(new Date())}
           </p>
         </div>
-        <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
-          Run intelligence
-        </Button>
+        <EditOnly>
+          <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
+            Run intelligence
+          </Button>
+        </EditOnly>
       </div>
 
       {/* analysis state strip */}

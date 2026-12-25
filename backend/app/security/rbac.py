@@ -2,10 +2,12 @@
 
 Four roles, least privilege by default:
 
-    ANALYST       read everything, no writes
-    INVESTIGATOR  read + create cases / simulations
-    SUPERVISOR    investigator rights + manage users
-    ADMIN         everything
+    ANALYST       reads the cases they are on; changes nothing
+    INVESTIGATOR  opens cases and works on the cases they are on
+    SUPERVISOR    also sees and manages every case
+    ADMIN         also manages users
+
+Which cases someone may see is decided in ``services.case_access``.
 
 A request carries a session token (see ``sessions``). `get_current_user`
 looks the session up on every request and reads the role from the database,

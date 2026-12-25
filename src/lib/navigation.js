@@ -43,6 +43,7 @@ export const caseNav = [
  */
 export const v1CaseTabs = [
   { to: '', label: 'Overview', end: true },
+  { to: 'team', label: 'Team' },
   { to: 'documents', label: 'Documents' },
   { to: 'entities', label: 'Entities' },
   { to: 'relationships', label: 'Relationships' },

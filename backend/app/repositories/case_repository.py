@@ -12,7 +12,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import (Case, Contradiction, Document, Entity, Evidence,
+from ..models import (Case, CaseMember, Contradiction, Document, Entity, Evidence,
                       Hypothesis, InvestigationGap, Location, Relationship,
                       Simulation, TimelineEvent, User)  # noqa: F401
 
@@ -27,9 +27,12 @@ _CASE_OPTIONS = [
 ]
 
 
-def list_cases(db: Session) -> list[Case]:
+def list_cases(db: Session, only_ids: list[int] | None = None) -> list[Case]:
+    """``only_ids=None`` means every case."""
     q = (select(Case).options(*_CASE_OPTIONS)
          .order_by(Case.updated_at.desc(), Case.id.desc()))
+    if only_ids is not None:
+        q = q.where(Case.id.in_(only_ids))
     return list(db.scalars(q).unique())
 
 
@@ -51,7 +54,9 @@ def create_case(db: Session, *, case_number: str, title: str,
                 user: User | None) -> Case:
     case = Case(case_number=case_number.upper(), title=title, description=description,
                 status=status, priority=priority, created_by=user.id if user else None,
-                is_synthetic=False)   # only the seeded demonstration cases are
+                is_synthetic=False)
+    if user is not None:   # whoever opens a case leads it
+        case.members.append(CaseMember(user_id=user.id, role="LEAD", added_by=user.id))
     db.add(case)
     db.commit()
     db.refresh(case)
@@ -79,8 +84,9 @@ def latest_event_at(case: Case) -> datetime | None:
 
 
 def cross_case_links(db: Session, case: Case,
-                     allowed_ids: list[int] | None = None) -> list[dict]:
-    """Other cases sharing an entity name (case-insensitive) with this one.
+                     visible_ids: set[int]) -> list[dict]:
+    """Other cases sharing an entity name (case-insensitive) with this one,
+    among ``visible_ids`` (the cases the caller may see).
 
     A deliberately simple, explainable definition of "cross-case
     connection" for the foundation stage: same canonical name across cases.
@@ -94,14 +100,12 @@ def cross_case_links(db: Session, case: Case,
 
     other_cases = (
         db.scalars(select(Case)
-                   .where(Case.id != case.id)
+                   .where(Case.id != case.id, Case.id.in_(visible_ids))
                    .options(selectinload(Case.entities)))
         .unique()
     )
     links: list[dict] = []
     for other in other_cases:
-        if allowed_ids is not None and other.id not in allowed_ids:
-            continue  # stage 7: never leak cases the caller cannot access
         shared = sorted(
             {e.canonical_name for e in other.entities
              if e.canonical_name.strip().lower() in names},
