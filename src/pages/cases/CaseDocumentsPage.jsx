@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
+import { READ_AS } from '@/components/cases/TableReading';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
@@ -142,7 +143,7 @@ export function CaseDocumentsPage() {
           ref={fileRef}
           type="file"
           multiple
-          accept=".pdf,.txt,.csv,.json"
+          accept=".pdf,.txt,.csv,.xlsx,.png,.jpg,.jpeg,.tif,.tiff"
           className="hidden"
           onChange={(e) => onUpload([...e.target.files])}
         />
@@ -157,7 +158,7 @@ export function CaseDocumentsPage() {
         <Card>
           <CardHeader
             title="Case document record"
-            subtitle="PDF, TXT, CSV and JSON accepted — content-hashed, deduplicated per case"
+            subtitle="Call lists, phone lists, bank and tower files (CSV or Excel), PDF, text, and scans or photos. The same file is stored only once."
           />
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[12.5px]">
@@ -185,6 +186,7 @@ export function CaseDocumentsPage() {
                       </Link>
                       <p className="figure mt-0.5 pl-5.5 text-[10.5px] text-navy-300">
                         doc {d.id} · {d.file_type?.toUpperCase()}
+                        {d.read_as && d.read_as !== 'unclear' ? ` · ${READ_AS[d.read_as]}` : ''}
                         {d.language ? ` · ${d.language.toUpperCase()}` : ''}
                       </p>
                     </td>
@@ -211,7 +213,9 @@ export function CaseDocumentsPage() {
                       <span className="text-navy-300"> rels</span>
                     </td>
                     <td className="px-3 py-2.5">
-                      {d.pending_review > 0 ? (
+                      {d.read_as === 'unclear' ? (
+                        <Link to={`/cases/${c.id}/documents/${d.id}`}><Badge variant="warning">Choose columns</Badge></Link>
+                      ) : d.pending_review > 0 ? (
                         <Badge variant="warning">{d.pending_review} pending</Badge>
                       ) : (
                         <span className="text-navy-300">—</span>
@@ -258,7 +262,7 @@ export function CaseDocumentsPage() {
         <EmptyState
           icon={FileText}
           title="No documents yet"
-          description="Upload PDF, TXT or CSV documents to start extraction. The investigator only uploads — processing, extraction and review happen through the pipeline."
+          description="Upload call lists, phone lists, bank or tower files (CSV or Excel), PDFs, text files, or scans and photos. NEXUS reads them and lists what it found for you to review."
         />
       )}
 

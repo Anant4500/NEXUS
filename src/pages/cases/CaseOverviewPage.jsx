@@ -25,7 +25,7 @@ import { EditOnly } from '@/components/cases/EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime } from '@/lib/utils';
+import { formatEvidenceTime } from '@/lib/utils';
 import { EntityChip } from '@/components/cases/EntityChip';
 
 const ENTITY_TYPE_LABEL = {
@@ -254,7 +254,7 @@ export function CaseOverviewPage() {
                   <div className="min-w-0">
                     <p className="truncate text-[12.5px] text-navy-800">{ev.description}</p>
                     <p className="text-[11px] text-navy-400">
-                      <span className="figure">{ev.event_type}</span> · {formatDateTime(ev.timestamp)}
+                      <span className="figure">{ev.event_type}</span> · {formatEvidenceTime(ev.timestamp)}
                     </p>
                   </div>
                 </li>

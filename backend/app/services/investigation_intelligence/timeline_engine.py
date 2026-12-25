@@ -121,7 +121,9 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
         for i in range(len(evs)):
             for j in range(i + 1, len(evs)):
                 dt = abs((evs[j].timestamp - evs[i].timestamp).total_seconds()) / 60.0
-                if 0 < dt <= PROXIMITY_MINUTES:
+                if dt > PROXIMITY_MINUTES:
+                    break  # sorted by time: the rest is even further away
+                if dt > 0:
                     pairs.append((dt, evs[i], evs[j]))
         pairs.sort(key=lambda p: (p[0], p[1].id, p[2].id))
         for dt, a, b in pairs[:3]:  # top-3 closest per entity

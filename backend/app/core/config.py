@@ -70,9 +70,9 @@ class Settings(BaseSettings):
 
     # -- document processing (stage 2) ---------------------------------------
     storage_root: str = ""                # empty => <data_dir>/files
-    max_upload_mb: int = 10               # upload size limit
+    max_upload_mb: int = 25               # upload size limit
     extraction_max_chars: int = 200_000   # cap for stored raw text
-    extraction_max_rows: int = 2_000      # cap for stored CSV rows
+    extraction_max_rows: int = 100_000    # rows read from one CSV or Excel file
 
     # -- storage backend (phase 1) --------------------------------------------
     # "local" (default: a folder on this machine) or "s3" (any S3-compatible
@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     # fails with a clear message instead of silently producing nothing.
     ocr_enabled: bool = True
     ocr_dpi: int = 200
+    # Full path of the tesseract program. Empty => found on the PATH or in
+    # the folders its Windows installer uses.
+    tesseract_cmd: str = ""
 
     # -- background document worker (phase 1) ----------------------------------
     # In development the worker runs inside the API process; in production

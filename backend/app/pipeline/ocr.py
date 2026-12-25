@@ -11,9 +11,12 @@ not be installed on any given machine, and a demo must not die because they are
 absent. `capabilities()` reports exactly what is available, `ocr_document()`
 degrades gracefully, and the console surfaces the result either way.
 
-Installing Devanagari support:
+Installing Hindi, Marathi and Urdu support:
+    Windows  run the Tesseract installer again and tick these languages under
+             "Additional language data"
     macOS    brew install tesseract tesseract-lang
-    Debian   apt-get install tesseract-ocr tesseract-ocr-hin
+    Debian   apt-get install tesseract-ocr tesseract-ocr-hin tesseract-ocr-mar
+             tesseract-ocr-urd
     Python   pip install pytesseract pillow
 """
 
@@ -23,6 +26,7 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass, asdict
+from functools import lru_cache
 
 
 @dataclass
@@ -39,9 +43,34 @@ class OcrResult:
         return asdict(self)
 
 
+# Languages NEXUS reads, in Tesseract's names.
+LANGUAGES = ("eng", "hin", "mar", "urd")
+PAGE_TIMEOUT = 120  # seconds; a page that takes longer is reported as failed
+
+
+def tesseract_path() -> str | None:
+    """Where the tesseract program is. Its Windows installer does not put it
+    on the PATH, so the folders it installs to are checked as well."""
+    from ..core.config import get_settings
+
+    configured = get_settings().tesseract_cmd
+    if configured:
+        return configured if os.path.isfile(configured) else None
+    found = shutil.which("tesseract")
+    if found or os.name != "nt":
+        return found
+    for base, *rest in (("ProgramFiles",), ("ProgramFiles(x86)",), ("LOCALAPPDATA", "Programs")):
+        folder = os.environ.get(base)
+        path = os.path.join(folder, *rest, "Tesseract-OCR", "tesseract.exe") if folder else ""
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+@lru_cache(maxsize=1)
 def capabilities() -> dict:
-    """What OCR support actually exists on this machine, right now."""
-    binary = shutil.which("tesseract")
+    """What OCR support exists on this machine (checked once per start)."""
+    binary = tesseract_path()
     langs: list[str] = []
     version = ""
     if binary:
@@ -55,7 +84,9 @@ def capabilities() -> dict:
         except Exception:
             pass
     try:
-        import pytesseract  # noqa: F401
+        import pytesseract
+        if binary:
+            pytesseract.pytesseract.tesseract_cmd = binary
         has_py = True
     except Exception:
         has_py = False
@@ -68,7 +99,7 @@ def capabilities() -> dict:
         "tesseract": bool(binary), "tesseract_version": version,
         "languages": langs, "hindi_available": "hin" in langs,
         "pytesseract": has_py, "pillow": has_pil,
-        "available": bool(binary) and has_pil,
+        "available": bool(binary) and has_pil and has_py,
         "note": ("Devanagari OCR needs the 'hin' language pack; without it "
                  "scanned Hindi pages are skipped rather than mis-read.")
         if "hin" not in langs else "",
@@ -76,8 +107,9 @@ def capabilities() -> dict:
 
 
 def preferred_languages() -> str:
-    caps = capabilities()
-    return "eng+hin" if caps["hindi_available"] else "eng"
+    """All installed languages that NEXUS reads, e.g. ``eng+hin``."""
+    installed = capabilities().get("languages") or []
+    return "+".join(l for l in LANGUAGES if l in installed) or "eng"
 
 
 def _ocr_image(img, langs: str, label: str) -> OcrResult:
@@ -89,8 +121,8 @@ def _ocr_image(img, langs: str, label: str) -> OcrResult:
     img = img.convert("L")
     if min(img.size) < 1200:
         img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
-    text = pytesseract.image_to_string(img, lang=langs)
-    data = pytesseract.image_to_data(img, lang=langs,
+    text = pytesseract.image_to_string(img, lang=langs, timeout=PAGE_TIMEOUT)
+    data = pytesseract.image_to_data(img, lang=langs, timeout=PAGE_TIMEOUT,
                                      output_type=pytesseract.Output.DICT)
     confs = [int(c) for c in data.get("conf", []) if str(c).lstrip("-").isdigit()
              and int(c) >= 0]

@@ -24,6 +24,24 @@ export function formatDateTime(value) {
   return `${dateFmt.format(d)} · ${timeFmt.format(d)}`;
 }
 
+const asWritten = { timeZone: 'UTC' };
+const evidenceDate = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', ...asWritten });
+const evidenceTime = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, ...asWritten });
+
+/**
+ * A date and time taken from evidence, exactly as the document states it.
+ *
+ * A call at 10:12 in a call list must read 10:12 on every computer, so these
+ * are never converted to the time zone of the viewer. Midnight means that the
+ * document gave a date only.
+ */
+export function formatEvidenceTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  const dateOnly = !d.getUTCHours() && !d.getUTCMinutes() && !d.getUTCSeconds();
+  return dateOnly ? evidenceDate.format(d) : `${evidenceDate.format(d)} · ${evidenceTime.format(d)}`;
+}
+
 export function timeAgo(value) {
   if (!value) return '—';
   const seconds = (Date.now() - new Date(value).getTime()) / 1000;

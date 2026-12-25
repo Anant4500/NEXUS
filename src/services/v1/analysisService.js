@@ -44,6 +44,11 @@ export function getReviewQueue(caseId) {
   return request('get', `/cases/${caseId}/review/queue`);
 }
 
+/** Decide the listed items together. action: "confirm" | "reject" */
+export function bulkReview(caseId, category, action, itemIds) {
+  return request('post', `/cases/${caseId}/review/bulk`, { category, action, item_ids: itemIds }, { timeout: 60000 });
+}
+
 /** Case-scoped audit trail (read-only). */
 export function getCaseAudit(caseId, { limit = 200 } = {}) {
   return request('get', `/cases/${caseId}/audit`, null, { params: { limit } });
@@ -57,5 +62,6 @@ export const analysisService = {
   buildCaseGraph,
   getCaseGraph,
   getReviewQueue,
+  bulkReview,
   getCaseAudit,
 };

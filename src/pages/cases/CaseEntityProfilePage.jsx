@@ -24,7 +24,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService } from '@/services/v1';
 import { FreshnessBadge } from '@/components/cases/FreshnessBadge';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime } from '@/lib/utils';
+import { formatEvidenceTime } from '@/lib/utils';
 
 const TYPE_META = {
   person: { label: 'Person', icon: User },
@@ -128,8 +128,8 @@ export function CaseEntityProfilePage() {
             {[
               ['Connections', data.metrics?.degree ?? 0],
               ['Source documents', data.metrics?.documents ?? 0],
-              ['First seen', data.metrics?.first_seen ? formatDateTime(data.metrics.first_seen) : '—'],
-              ['Last seen', data.metrics?.last_seen ? formatDateTime(data.metrics.last_seen) : '—'],
+              ['First seen', data.metrics?.first_seen ? formatEvidenceTime(data.metrics.first_seen) : '—'],
+              ['Last seen', data.metrics?.last_seen ? formatEvidenceTime(data.metrics.last_seen) : '—'],
               ['Time span', data.metrics?.time_span_hours != null ? `${data.metrics.time_span_hours} h` : '—'],
             ].map(([k, v]) => (
               <div key={k} className="flex items-center justify-between px-4 py-2.5">
@@ -212,7 +212,7 @@ export function CaseEntityProfilePage() {
                           <span className="font-medium text-navy-800">{cl.predicate}</span>
                           {cl.object_entity && <> → {cl.object_entity.canonical_name}</>}
                           {cl.object_value && !cl.object_entity && <> → <span className="italic">{cl.object_value}</span></>}
-                          {cl.event_time && <span className="figure ml-1.5 text-navy-400">{formatDateTime(cl.event_time)}</span>}
+                          {cl.event_time && <span className="figure ml-1.5 text-navy-400">{formatEvidenceTime(cl.event_time)}</span>}
                           {cl.original_text && (
                             <span className="mt-0.5 block text-[11px] italic text-navy-400">“{cl.original_text}”</span>
                           )}
@@ -240,7 +240,7 @@ export function CaseEntityProfilePage() {
                 {data.events.map((ev) => (
                   <li key={ev.id} className="px-4 py-2.5 text-[12px]">
                     <div className="flex items-center gap-2">
-                      <span className="figure text-navy-400">{ev.timestamp ? formatDateTime(ev.timestamp) : 'undated'}</span>
+                      <span className="figure text-navy-400">{ev.timestamp ? formatEvidenceTime(ev.timestamp) : 'undated'}</span>
                       <Badge variant="neutral">{ev.event_type}</Badge>
                       {ev.location && <span className="text-navy-500">@ {ev.location}</span>}
                     </div>

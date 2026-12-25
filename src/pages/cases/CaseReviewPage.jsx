@@ -20,12 +20,13 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/context/ToastContext';
+import { AcceptAll } from '@/components/cases/AcceptAll';
 import { EditOnly, useCanEdit } from '@/components/cases/EditOnly';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, documentService, V1Error } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { cn, formatDateTime } from '@/lib/utils';
+import { cn, formatEvidenceTime } from '@/lib/utils';
 
 /**
  * Case-level review queue — the five sections of work waiting on a human
@@ -41,13 +42,16 @@ import { cn, formatDateTime } from '@/lib/utils';
  * decision is always made against the record, not against a summary.
  */
 
-function Section({ title, icon: Icon, count, children, empty }) {
+function Section({ title, icon: Icon, count, children, empty, actions }) {
   return (
     <Card>
       <CardHeader
         title={title}
         actions={
-          <Badge variant={count > 0 ? 'warning' : 'default'}>{count} pending</Badge>
+          <>
+            {actions}
+            <Badge variant={count > 0 ? 'warning' : 'default'}>{count} pending</Badge>
+          </>
         }
       />
       {children ?? <EmptyState compact icon={Icon} title={empty} />}
@@ -164,6 +168,7 @@ export function CaseReviewPage() {
         icon={UserPlus}
         count={q?.new_entities?.length ?? 0}
         empty="No new entities waiting"
+        actions={<AcceptAll caseId={c.id} category="entity" ids={(q?.new_entities || []).map((e) => e.id)} onDone={reload} />}
       >
         <ul className="divide-y divide-line-soft">
           {(q?.new_entities || []).map((e) => (
@@ -250,6 +255,12 @@ export function CaseReviewPage() {
         icon={ArrowLeftRight}
         count={q?.candidate_relationships?.length ?? 0}
         empty="No relationship candidates"
+        actions={
+          <AcceptAll
+            caseId={c.id} category="relationship" onDone={reload}
+            ids={(q?.candidate_relationships || []).filter((r) => r.endpoints_confirmed).map((r) => r.id)}
+          />
+        }
       >
         <ul className="divide-y divide-line-soft">
           {(q?.candidate_relationships || []).map((r) => (
@@ -262,10 +273,11 @@ export function CaseReviewPage() {
                 </p>
                 <p className="mt-0.5 text-[11px] text-navy-400">
                   from <span className="font-medium text-navy-600">{r.source_document}</span>
-                  {r.source_snippet && <> · “{r.source_snippet}”</>}
+                  {r.source_snippet && <> · {r.source_snippet}</>}
                 </p>
                 <div className="mt-1">
                   <Confidence value={r.confidence} />
+                  {!r.endpoints_confirmed && <span className="ml-2 text-[10.5px] text-navy-400">accept both sides first</span>}
                 </div>
               </div>
               <RowActions
@@ -295,7 +307,7 @@ export function CaseReviewPage() {
                   <span className="font-medium">{cl.object}</span>
                 </p>
                 <p className="mt-0.5 text-[11px] text-navy-400">
-                  {cl.event_time ? `${formatDateTime(cl.event_time)} · ` : ''}
+                  {cl.event_time ? `${formatEvidenceTime(cl.event_time)} · ` : ''}
                   {cl.source_document && <span>{cl.source_document}</span>}
                   {cl.evidence_type && <span className="figure text-navy-300"> · {cl.evidence_type}</span>}
                 </p>

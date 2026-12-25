@@ -88,6 +88,10 @@ def _sample(schema: dict, spec: dict):
     if "enum" in schema:
         return schema["enum"][0]
     kind = schema.get("type")
+    if kind == "object" and isinstance(schema.get("additionalProperties"), dict):
+        return {"0": _sample(schema["additionalProperties"], spec)}
+    if kind == "array" and "items" in schema:
+        return [_sample(schema["items"], spec)]
     if kind == "object":
         return {name: _sample(prop, spec) for name, prop in schema.get("properties", {}).items()
                 if name in schema.get("required", [])}
@@ -425,19 +429,21 @@ def test_two_people_cannot_decide_the_same_item(client, investigator, investigat
 def test_the_same_person_confirmed_twice_at_once_stays_one_person(client, investigator, investigator_b):
     case = new_case(client, investigator)
     add(client, investigator, case["id"], "INVESTIGATOR_B")
-    doc = upload(client, investigator, case["id"], "name,ref\nSame Person,1\nSame Person,2\n")
-    ids = [c["id"] for c in client.get(f"{API}/documents/{doc['id']}/extraction",
-                                       headers=investigator).json()["entities"]]
-    assert len(ids) == 2
+    items = []  # the same person is named in two files
+    for n in (1, 2):
+        doc = upload(client, investigator, case["id"], f"name,ref\nSame Person,{n}\n", f"{n}.csv")
+        found = client.get(f"{API}/documents/{doc['id']}/extraction", headers=investigator).json()["entities"]
+        items += [(doc["id"], c["id"]) for c in found]
+    assert len(items) == 2
     start, got = threading.Barrier(2), []
 
-    def accept(headers, cid):
+    def accept(headers, item):
         browser = TestClient(app)
         start.wait()
-        got.append(browser.post(f"{API}/documents/{doc['id']}/extraction/candidates/{cid}/accept",
+        got.append(browser.post(f"{API}/documents/{item[0]}/extraction/candidates/{item[1]}/accept",
                                 headers=headers).status_code)
 
-    threads = [threading.Thread(target=accept, args=a) for a in zip((investigator, investigator_b), ids)]
+    threads = [threading.Thread(target=accept, args=a) for a in zip((investigator, investigator_b), items)]
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert got == [200, 200]

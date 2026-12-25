@@ -413,11 +413,13 @@ def review_queue(db: Session, case: Case) -> dict:
         else:
             new_entities.append(entry)
 
+    by_id = {c.id: c for c in all_cands}
+
     def _endpoint_name(cand_id: int) -> str:
         """Name a relationship endpoint: the accepted candidate's canonical
         entity when it has been confirmed, otherwise the candidate name —
         never a silent '?' for a row that still exists."""
-        cand = next((c for c in all_cands if c.id == cand_id), None)
+        cand = by_id.get(cand_id)
         if cand is None:
             return "?"
         if cand.status == "ACCEPTED" and cand.accepted_entity_id is not None:
@@ -433,6 +435,9 @@ def review_queue(db: Session, case: Case) -> dict:
             "document_id": r.document_id,
             "source_name": _endpoint_name(r.source_candidate_id),
             "target_name": _endpoint_name(r.target_candidate_id),
+            "endpoints_confirmed": all(
+                i in by_id and by_id[i].status == "ACCEPTED"
+                for i in (r.source_candidate_id, r.target_candidate_id)),
             "relationship_type": r.relationship_type,
             "confidence": r.confidence,
             "source_document": _doc(r.document_id),

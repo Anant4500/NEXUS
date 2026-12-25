@@ -19,6 +19,7 @@ from app.services.entity_extraction import (  # noqa: E402
     DocumentContent, ExtractionError, LLMExtractionProvider,
     RuleBasedExtractionProvider, SourceRef)
 from app.services.entity_resolution import best_match, score_pair  # noqa: E402
+from app.services.tables import Table  # noqa: E402
 
 
 def _txt(doc_id: int, *lines: str) -> DocumentContent:
@@ -169,11 +170,8 @@ class TestTextRelationships:
 # --------------------------------------------------------------------- CSV
 
 def _csv(columns, rows):
-    return DocumentContent(
-        document_id=3, kind="csv", raw_text="",
-        csv_columns=list(columns),
-        csv_rows=[(i, dict(zip(columns, row))) for i, row in enumerate(rows, 1)],
-    )
+    return DocumentContent(document_id=3, kind="csv", tables=[
+        Table(rows=[(i, list(row)) for i, row in enumerate([columns, *rows], 1)])])
 
 
 class TestCsvExtraction:
@@ -194,12 +192,12 @@ class TestCsvExtraction:
         assert ("case", "CASE-2026-001") in types
         # provenance is row + column, never a page
         person = next(e for e in result.entities if e.name == "Vikram Rao")
-        assert person.source.row == 1
+        assert person.source.row == 2  # row 1 of the file is the header
         assert person.source.column == "caller_name"
         rel_types = {r.relationship_type for r in result.relationships}
         assert {"CALLED", "OWNS", "LOCATED_AT", "INVOLVED_IN"} <= rel_types
         for r in result.relationships:
-            assert r.supporting.row == 1
+            assert r.supporting.row == 2
 
     def test_unknown_columns_ignored(self):
         provider = RuleBasedExtractionProvider()

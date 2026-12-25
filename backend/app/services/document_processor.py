@@ -15,10 +15,10 @@ FAILS with the real reason instead of silently "processing" to nothing.
 
 from __future__ import annotations
 
-import csv
 import io
 
 from ..core.config import get_settings
+from . import tables
 from .entity_extraction import DocumentContent
 
 
@@ -54,8 +54,8 @@ def extract_content(document) -> DocumentContent:
             return _read_pdf(document.id, stream, max_chars)
         if ftype in ("txt", "text"):
             return _read_txt(document.id, stream, max_chars)
-        if ftype == "csv":
-            return _read_csv(document.id, stream, max_chars)
+        if ftype in ("csv", "xlsx"):
+            return _read_table(document, ftype, stream, max_chars)
         if ftype in ("png", "jpg", "jpeg", "tif", "tiff"):
             return _read_image(document.id, stream, max_chars)
         raise ProcessingError(f"Unsupported file type for processing: {ftype!r}")
@@ -219,34 +219,20 @@ def _read_txt(doc_id: int, stream: io.BytesIO, max_chars: int) -> DocumentConten
     )
 
 
-def _read_csv(doc_id: int, stream: io.BytesIO, max_chars: int) -> DocumentContent:
-    settings = get_settings()
+def _read_table(document, ftype: str, stream: io.BytesIO, max_chars: int) -> DocumentContent:
+    read = tables.read_xlsx if ftype == "xlsx" else tables.read_csv
     try:
-        raw = stream.read(max_chars * 4)
-        text = raw.decode("utf-8-sig", errors="strict")
-    except UnicodeDecodeError as exc:
-        raise ProcessingError("CSV file is not valid UTF-8.") from exc
-
-    try:
-        reader = csv.DictReader(io.StringIO(text))
-        columns = reader.fieldnames or []
-        if not columns or not any((c or "").strip() for c in columns):
-            raise ProcessingError("CSV has no header row.")
-        rows: list[tuple[int, dict]] = []
-        truncated = False
-        for i, row in enumerate(reader, start=1):
-            if i > settings.extraction_max_rows:
-                truncated = True
+        found = read(stream.read(), get_settings().extraction_max_rows)
+    except tables.TableError as exc:
+        raise ProcessingError(str(exc)) from exc
+    # A plain-text copy of the start of the file, for search and audit.
+    text, size = [], 0
+    for table in found:
+        for _, cells in table.rows:
+            line = "\t".join(cells)
+            size += len(line) + 1
+            if size > max_chars:
                 break
-            clean = {k: (v or "")[:500] for k, v in row.items() if k is not None}
-            rows.append((i, clean))
-    except csv.Error as exc:
-        raise ProcessingError(f"Malformed CSV: {exc}") from exc
-
-    stats: dict = {"rows": len(rows), "columns": len(columns)}
-    if truncated:
-        stats["warning"] = (f"Only the first {settings.extraction_max_rows} rows were processed.")
-    return DocumentContent(
-        document_id=doc_id, kind="csv", raw_text=text[:max_chars],
-        csv_columns=list(columns), csv_rows=rows,
-    )
+            text.append(line)
+    return DocumentContent(document_id=document.id, kind=ftype, raw_text="\n".join(text),
+                           tables=found, column_choice=document.column_choice)

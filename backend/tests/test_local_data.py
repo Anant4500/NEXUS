@@ -171,7 +171,7 @@ def test_new_install_reaches_the_latest_schema(tmp_path):
         tables = set(inspect(engine).get_table_names())
         assert set(database.Base.metadata.tables) <= tables
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
         columns = {c["name"] for c in inspect(engine).get_columns("user")}
         assert "password_hash" in columns and "supabase_id" not in columns
     finally:

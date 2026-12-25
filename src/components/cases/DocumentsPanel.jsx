@@ -87,13 +87,13 @@ export function DocumentsPanel({ caseFile }) {
         <div>
           <h2 className="text-[14px] font-semibold text-navy-900">Documents</h2>
           <p className="figure text-[11px] text-navy-400">
-            PDF, TXT or CSV · processed in the backend · reviewed before anything reaches the case graph
+            CSV, Excel, PDF, text, scans and photos · reviewed before anything reaches the case graph
           </p>
         </div>
         <input
           ref={fileRef}
           type="file"
-          accept=".pdf,.txt,.csv"
+          accept=".pdf,.txt,.csv,.xlsx,.png,.jpg,.jpeg,.tif,.tiff"
           className="hidden"
           onChange={(e) => handleUpload(e.target.files?.[0])}
         />
@@ -128,7 +128,7 @@ export function DocumentsPanel({ caseFile }) {
         <EmptyState
           icon={FileText}
           title="No documents yet"
-          description="Upload a PDF, TXT or CSV file. It is stored, extracted, and the resulting entity candidates are queued for investigator review."
+          description="Upload a call list, phone list, bank or tower file (CSV or Excel), a PDF, a text file, or a scan. NEXUS reads it and lists what it found for you to review."
           action={
             <Button variant="outline" size="sm" icon={Upload} loading={uploading} onClick={() => fileRef.current?.click()}>
               Upload the first document

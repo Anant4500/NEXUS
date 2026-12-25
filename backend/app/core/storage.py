@@ -33,13 +33,15 @@ from fastapi import UploadFile
 from .config import get_settings
 
 # Only these extensions are ever accepted (stage 2 + phase 1 OCR images).
-SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".csv", ".png", ".jpg", ".jpeg",
+SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".csv", ".xlsx", ".png", ".jpg", ".jpeg",
                         ".tif", ".tiff"}
 SUPPORTED_MIME = {
     ".pdf": {"application/pdf"},
     ".txt": {"text/plain", "text/x-python", "text/x-plain", ""},
     ".csv": {"text/csv", "application/vnd.ms-excel", "application/csv",
              "text/plain", ""},
+    ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/octet-stream", ""},
     # Phase 1: scanned-image uploads (OCR path)
     ".png": {"image/png"},
     ".jpg": {"image/jpeg"},
@@ -305,10 +307,15 @@ def validate_upload(upload: UploadFile, max_bytes: int) -> ValidatedUpload:
                                    code="DOCUMENT_INVALID")
     ext = os.path.splitext(filename)[1].lower()
 
+    if ext == ".xls":
+        raise DocumentInvalidError(
+            "This is the old Excel format. Open the file in Excel, save it as "
+            "\"Excel Workbook (.xlsx)\" or CSV, and upload that.",
+            code="DOCUMENT_UNSUPPORTED_TYPE")
     if ext not in SUPPORTED_EXTENSIONS:
         raise DocumentInvalidError(
             f"Unsupported file type '{ext or 'unknown'}'. "
-            f"Supported: PDF, TXT, CSV, PNG, JPG, JPEG, TIFF.",
+            f"Supported: PDF, TXT, CSV, XLSX, PNG, JPG, JPEG, TIFF.",
             code="DOCUMENT_UNSUPPORTED_TYPE")
 
     # Stream through to validate size + hash (uploads are capped, so the
@@ -337,6 +344,10 @@ def validate_upload(upload: UploadFile, max_bytes: int) -> ValidatedUpload:
         raise DocumentInvalidError(
             "File does not start with a valid PDF header.",
             code="DOCUMENT_INVALID")
+    if ext == ".xlsx" and not head.startswith(b"PK\x03\x04"):
+        raise DocumentInvalidError(
+            "This is not a valid .xlsx file. If Excel asks for a password to open "
+            "it, remove the password first.", code="DOCUMENT_INVALID")
     # Phase 1: image magic bytes (PNG / JPEG / TIFF)
     if ext in (".png", ".jpg", ".jpeg", ".tif", ".tiff"):
         is_png = head.startswith(b"\x89PNG")

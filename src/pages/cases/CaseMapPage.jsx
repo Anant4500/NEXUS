@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime } from '@/lib/utils';
+import { formatEvidenceTime } from '@/lib/utils';
 
 function FitPoints({ points }) {
   const map = useMap();
@@ -159,14 +159,14 @@ export function CaseMapPage() {
                           <div className="space-y-0.5">
                             {related.slice(0, 3).map((ev) => (
                               <p key={ev.id} className="text-[11px] opacity-80">
-                                {formatDateTime(ev.timestamp)} · {ev.event_type}
+                                {formatEvidenceTime(ev.timestamp)} · {ev.event_type}
                               </p>
                             ))}
                             {related.length > 3 && <p className="text-[10.5px] opacity-60">+{related.length - 3} more events</p>}
                           </div>
                         )}
                         {l.metadata?.address && <p className="text-[11.5px] opacity-70">{l.metadata.address}</p>}
-                        <p className="text-[11px] opacity-60">Synthetic demonstration data</p>
+                        {c.is_synthetic && <p className="text-[11px] opacity-60">Synthetic demonstration data</p>}
                       </div>
                     </Popup>
                   </Marker>
@@ -209,7 +209,7 @@ export function CaseMapPage() {
                 </p>
                 {related.length > 0 && (
                   <p className="mt-0.5 text-[11px] text-navy-400">
-                    {related.length} event{related.length > 1 ? 's' : ''} · last {formatDateTime(related[related.length - 1].timestamp)}
+                    {related.length} event{related.length > 1 ? 's' : ''} · last {formatEvidenceTime(related[related.length - 1].timestamp)}
                   </p>
                 )}
               </li>

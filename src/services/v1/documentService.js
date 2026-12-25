@@ -12,7 +12,7 @@ export function uploadDocument(caseId, file) {
   form.append('file', file, file.name);
   return request('post', `/cases/${caseId}/documents`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 60000,
+    timeout: 180000, // a large file over a slow connection
   });
 }
 
@@ -35,6 +35,23 @@ export function processDocument(documentId) {
 
 export function getExtraction(documentId) {
   return request('get', `/documents/${documentId}/extraction`);
+}
+
+/** How a CSV or Excel file was read: sheets, column meanings, first rows. */
+export function getTable(documentId) {
+  return request('get', `/documents/${documentId}/table`);
+}
+
+/** Read the file again. `sheets`: { [sheet number]: meaning of every column } */
+export function setColumns(documentId, sheets) {
+  return request('put', `/documents/${documentId}/columns`, { sheets });
+}
+
+/** The original rows of the file behind a grouped link. */
+export function getOriginalRows(documentId, relId, offset = 0, limit = 100) {
+  return request('get', `/documents/${documentId}/extraction/relationships/${relId}/rows`, null, {
+    params: { offset, limit },
+  });
 }
 
 // ------------------------------------------------------------------ review
@@ -74,7 +91,7 @@ export function deleteDocument(caseId, documentId) {
 
 export default {
   deleteDocument, uploadDocument, listCaseDocuments, getDocument, getDocumentStatus,
-  processDocument, getExtraction,
+  processDocument, getExtraction, getTable, setColumns, getOriginalRows,
   acceptCandidate, rejectCandidate, deferCandidate,
   acceptRelationship, rejectRelationship, acceptMatch, rejectMatch,
 };

@@ -12,6 +12,7 @@ const PHRASES = {
   CASE_CLOSED: () => 'closed the case',
   DOCUMENT_UPLOADED: (m) => `uploaded ${m.filename}`,
   DOCUMENT_DELETED: (m) => `deleted ${m.filename}`,
+  DOCUMENT_COLUMNS_SET: (m) => `set the columns of ${m.filename}`,
   ENTITY_ACCEPTED: (m) => `accepted ${m.name} (${m.type})`,
   ENTITY_REJECTED: (m) => `rejected ${m.name}`,
   ENTITY_MATCH_ACCEPTED: () => 'confirmed that two records are the same',
@@ -29,10 +30,20 @@ const PHRASES = {
   TEAM_ROLE_CHANGED: (m) => (m.team_role === 'LEAD' ? `made ${m.name} a lead` : `made ${m.name} a member`),
 };
 
+const DECISION = /^(ENTITY|RELATIONSHIP)_(MATCH_)?(ACCEPTED|REJECTED)$/;
+
 /** Audit entries → [{ id, who, what, when }], newest first. */
 export function describeActivity(entries = []) {
+  const inGroup = {}; // decisions already covered by an "accepted 50 items together" line
   return entries
-    .filter((e) => PHRASES[e.action])
+    .filter((e) => {
+      if (e.action === 'REVIEW_BULK') inGroup[e.user] = (inGroup[e.user] || 0) + (e.metadata?.applied || 0);
+      else if (DECISION.test(e.action) && inGroup[e.user] > 0) {
+        inGroup[e.user] -= 1;
+        return false;
+      }
+      return PHRASES[e.action];
+    })
     .map((e) => ({
       id: e.id,
       who: e.user || 'NEXUS',

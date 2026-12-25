@@ -253,6 +253,8 @@ class DocumentOut(ORMModel):
     language_confidence: float | None = None
     translation_status: str | None = None
     processing_method: str | None = None
+    # Tables: calls | transfers | towers | list | unclear
+    read_as: str | None = None
     # Stage 7: real processing provenance (no fake progress).
     processing_started_at: datetime | None = None
     processing_seconds: float | None = None
@@ -409,6 +411,12 @@ class MatchSuggestionOut(ORMModel):
         return v or []
 
 
+def _totals(details: dict | None) -> dict | None:
+    """The totals of a grouped item. The row numbers can be thousands, so they
+    are served page by page from their own address."""
+    return {k: v for k, v in details.items() if k not in ("rows", "days")} if details else None
+
+
 class EntityCandidateOut(ORMModel):
     id: int
     case_id: int
@@ -426,6 +434,9 @@ class EntityCandidateOut(ORMModel):
     decided_at: datetime | None = None
     decision_note: str | None = None
     match: MatchSuggestionOut | None = None
+    details: dict | None = None
+
+    _details = field_validator("details", mode="before")(_totals)
 
     @field_validator("aliases", mode="before")
     @classmethod
@@ -451,6 +462,9 @@ class RelationshipCandidateOut(ORMModel):
     source_name: str | None = None
     target_name: str | None = None
     endpoints_confirmed: bool = False
+    details: dict | None = None
+
+    _details = field_validator("details", mode="before")(_totals)
 
 
 class ExtractionSummaryOut(BaseModel):
@@ -494,6 +508,45 @@ class ExtractionOut(BaseModel):
     entities: list[EntityCandidateOut]
     relationships: list[RelationshipCandidateOut]
     matches: list[MatchSuggestionOut]
+
+
+class ColumnRoleOut(BaseModel):
+    value: str
+    label: str
+
+
+class TableRowOut(BaseModel):
+    row: int
+    cells: list[str]
+
+
+class SheetOut(BaseModel):
+    """What one sheet of a CSV or Excel file was read as."""
+    sheet: str | None
+    kind: str | None            # calls | transfers | towers | list
+    rows: int
+    header_row: int | None
+    columns: list[str]
+    roles: list[str | None]
+    needs_choice: bool
+    notes: list[str]
+    preview: list[TableRowOut]
+
+
+class DocumentTableOut(BaseModel):
+    sheets: list[SheetOut]
+    roles: list[ColumnRoleOut]
+    locked: str | None          # why the columns cannot be changed
+
+
+class ColumnsIn(BaseModel):
+    """The meaning of every column, per sheet number."""
+    sheets: dict[int, list[str | None]] = Field(min_length=1, max_length=200)
+
+
+class OriginalRowsOut(BaseModel):
+    total: int
+    sheets: list[dict[str, Any]]
 
 
 class ReviewDecision(BaseModel):

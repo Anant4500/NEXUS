@@ -9,7 +9,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { AcceptAll } from '@/components/cases/AcceptAll';
 import { EditOnly, useCanEdit } from '@/components/cases/EditOnly';
+import { OriginalRows } from '@/components/cases/OriginalRows';
+import { TableReading } from '@/components/cases/TableReading';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
@@ -26,6 +29,7 @@ const TYPE_VARIANT = {
 function provenanceText(loc) {
   if (!loc) return null;
   const parts = [];
+  if (loc.sheet) parts.push(`sheet “${loc.sheet}”`);
   if (loc.line != null) parts.push(`line ${loc.line}`);
   if (loc.row != null) parts.push(`row ${loc.row}`);
   if (loc.column) parts.push(`column “${loc.column}”`);
@@ -157,6 +161,7 @@ export function DocumentReviewPage() {
   }
 
   const summary = extraction.summary || {};
+  const isTable = ['csv', 'xlsx'].includes(summary.source_type);
   const nothingToReview =
     candidates.length === 0 && relationships.length === 0 && pendingMatches.length === 0;
 
@@ -164,7 +169,16 @@ export function DocumentReviewPage() {
     <div className="space-y-5">
       <BackLink caseId={caseId} filename={doc.filename} />
 
-      {summary.original_text != null && summary.original_text !== '' && (
+      {isTable && (
+        // Loaded again when the file was read again, and once a first decision locks its columns.
+        <TableReading
+          key={`${doc.processed_at}-${summary.accepted + summary.rejected > 0}`}
+          documentId={doc.id}
+          onChanged={reload}
+        />
+      )}
+
+      {!isTable && summary.original_text != null && summary.original_text !== '' && (
         <Card>
           <div className="border-b border-line px-5 py-4">
             <h2 className="text-[14px] font-semibold text-navy-900">Original document text</h2>
@@ -190,7 +204,13 @@ export function DocumentReviewPage() {
         </span>
       </div>
 
-      {nothingToReview ? (
+      {!isTable && (summary.stats?.warnings || []).map((w) => (
+        <p key={w} className="flex items-start gap-2 text-[12px] leading-relaxed text-amber-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {w}
+        </p>
+      ))}
+
+      {nothingToReview && doc.read_as === 'unclear' ? null : nothingToReview ? (
         <Card>
           <EmptyState
             icon={Check}
@@ -260,14 +280,20 @@ export function DocumentReviewPage() {
 
           {/* 2 — entity candidates */}
           <Card>
-            <div className="border-b border-line px-5 py-4">
-              <h2 className="flex items-center gap-2 text-[14px] font-semibold text-navy-900">
-                <Clock className="h-4 w-4 text-navy-400" aria-hidden /> Entity candidates
-              </h2>
-              <p className="figure text-[11px] text-navy-400">
-                Extracted from the document with provenance. Accepting adds a confirmed entity to the case;
-                rejecting preserves the candidate for the audit trail.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-[14px] font-semibold text-navy-900">
+                  <Clock className="h-4 w-4 text-navy-400" aria-hidden /> Entity candidates
+                </h2>
+                <p className="figure text-[11px] text-navy-400">
+                  Extracted from the document with provenance. Accepting adds a confirmed entity to the case;
+                  rejecting preserves the candidate for the audit trail.
+                </p>
+              </div>
+              <AcceptAll
+                caseId={doc.case_id} category="entity" onDone={reload}
+                ids={candidates.filter((x) => x.status === 'PENDING').map((x) => x.id)}
+              />
             </div>
             {candidates.length === 0 ? (
               <EmptyState compact icon={Check} title="No entity candidates" />
@@ -277,7 +303,6 @@ export function DocumentReviewPage() {
                   <CandidateRow
                     key={cand.id}
                     cand={cand}
-                    docId={doc.id}
                     actingId={actingId}
                     onAccept={() => runAction(`cand-${cand.id}`,
                       async () => { await documentService.acceptCandidate(doc.id, cand.id); toast.success(`“${cand.candidate_name}” accepted.`); })}
@@ -293,14 +318,20 @@ export function DocumentReviewPage() {
 
           {/* 3 — relationship candidates */}
           <Card>
-            <div className="border-b border-line px-5 py-4">
-              <h2 className="flex items-center gap-2 text-[14px] font-semibold text-navy-900">
-                <Link2 className="h-4 w-4 text-navy-400" aria-hidden /> Relationship proposals
-              </h2>
-              <p className="figure text-[11px] text-navy-400">
-                Proposed only where the document states the link. Both endpoint entities must be accepted
-                before the relationship can be confirmed.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-[14px] font-semibold text-navy-900">
+                  <Link2 className="h-4 w-4 text-navy-400" aria-hidden /> Relationship proposals
+                </h2>
+                <p className="figure text-[11px] text-navy-400">
+                  Proposed only where the document states the link. Both endpoint entities must be accepted
+                  before the relationship can be confirmed.
+                </p>
+              </div>
+              <AcceptAll
+                caseId={doc.case_id} category="relationship" onDone={reload}
+                ids={relationships.filter((x) => x.status === 'PENDING' && x.endpoints_confirmed).map((x) => x.id)}
+              />
             </div>
             {relationships.length === 0 ? (
               <EmptyState compact icon={Check} title="No relationship proposals" />
@@ -318,7 +349,12 @@ export function DocumentReviewPage() {
                         confidence {rel.confidence != null ? `${Math.round(rel.confidence * 100)}%` : '—'}
                         {' · '}{provenanceText(rel.source_location) || '—'}
                       </p>
-                      {rel.source_snippet && (
+                      {rel.details?.kind ? (
+                        <>
+                          <p className="mt-1 text-[12px] text-navy-600">{rel.source_snippet}</p>
+                          <OriginalRows documentId={doc.id} linkId={rel.id} count={rel.details.count} />
+                        </>
+                      ) : rel.source_snippet && (
                         <p className="mt-1 line-clamp-2 max-w-2xl text-[11px] italic text-navy-400">
                           “{rel.source_snippet}”
                         </p>
@@ -370,7 +406,7 @@ function BackLink({ caseId, filename }) {
   );
 }
 
-function CandidateRow({ cand, docId, actingId, onAccept, onReject, onDefer }) {
+function CandidateRow({ cand, actingId, onAccept, onReject, onDefer }) {
   const reviewed = cand.status === 'ACCEPTED' || cand.status === 'REJECTED';
   const loc = provenanceText(cand.source_location);
   return (
@@ -387,6 +423,7 @@ function CandidateRow({ cand, docId, actingId, onAccept, onReject, onDefer }) {
           confidence {cand.confidence != null ? `${Math.round(cand.confidence * 100)}%` : '—'}
           {' · '}{cand.extraction_method}
           {loc && <> · {loc}</>}
+          {cand.details?.count > 1 && <> · in {cand.details.count.toLocaleString('en-IN')} rows</>}
           {cand.match && cand.match.status !== 'PENDING' && (
             <span className="text-navy-300"> · match {cand.match.status.toLowerCase()}</span>
           )}

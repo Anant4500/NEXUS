@@ -21,7 +21,7 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import UploadFile
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
@@ -32,15 +32,18 @@ from ..models import (Case, Document, DocumentExtraction, Entity, EntityCandidat
                       Relationship, RelationshipCandidate, TimelineEvent, User)
 from ..security.rbac import CurrentUser
 from .auth_service import record_audit
+from . import identifiers, table_extraction
 from .document_processor import ProcessingError, extract_content
 from .entity_extraction import (ExtractionError, ExtractionResult,
-                                get_extraction_provider)
+                                RuleBasedExtractionProvider, get_extraction_provider)
 from .entity_resolution import (best_match, combine_scores, contextual_signals,
                                 normalize, normalize_multilingual,
                                 ranked_matches)
 from .language.transliterate import transliterate
 
 logger = logging.getLogger("nexus.documents")
+
+PREVIEW_ROWS = 20  # rows of a table kept for the preview
 
 
 # --------------------------------------------------------------------- upload
@@ -209,7 +212,8 @@ def process_document(doc_id: int) -> dict:
 
         case = doc.case
         content = extract_content(doc)
-        provider = get_extraction_provider()
+        # Tables are read by their columns, never by a language model.
+        provider = RuleBasedExtractionProvider() if content.tables else get_extraction_provider()
         result = provider.extract(content, _case_entity_index(db, case))
 
         _persist_extraction(db, doc, case, content, result, provider.name)
@@ -291,8 +295,10 @@ def _persist_extraction(db: Session, doc: Document, case: Case, content,
     elif content.kind == "txt":
         stats["lines"] = len(content.lines)
     else:
-        stats["rows"] = len(content.csv_rows)
-        stats["columns"] = content.csv_columns
+        stats["rows"] = sum(sheet["rows"] for sheet in result.sheets)
+        stats["sheets"] = result.sheets
+        doc.read_as = ("unclear" if any(sheet["needs_choice"] for sheet in result.sheets)
+                       else next((sheet["kind"] for sheet in result.sheets if sheet["kind"]), None))
     # Phase 1: OCR provenance — which pages needed OCR (never guessed).
     ocr_pages = getattr(content, "ocr_pages", 0)
     if ocr_pages:
@@ -338,10 +344,10 @@ def _persist_extraction(db: Session, doc: Document, case: Case, content,
         [{"page": p["page"], "chars": p["chars"], "text_head": p["text_head"],
           **({"ocr": p["ocr"]} if p.get("ocr") else {})}
          for p in content.pages] if content.kind in ("pdf", "image") else None)
-    extraction.rows = (
-        {"columns": content.csv_columns,
-         "rows": [[row.get(c, "") for c in content.csv_columns] for _, row in content.csv_rows[:500]]}
-        if content.kind == "csv" else None)
+    # The first rows of each sheet, to show what the file looks like.
+    extraction.rows = ({"sheets": [[[number, *cells] for number, cells in table.rows[:PREVIEW_ROWS]]
+                                   for table in content.tables]}
+                       if content.tables else None)
     extraction.stats = stats
     if lang_code:
         stats["language"] = lang_code
@@ -368,7 +374,7 @@ def _persist_extraction(db: Session, doc: Document, case: Case, content,
             entity_type=e.type, candidate_name=e.name[:255],
             aliases=e.aliases or None, confidence=e.confidence,
             source_location=loc, source_snippet=(e.source.snippet or "")[:512],
-            extraction_method=f"{e.method}"[:64], status="PENDING")
+            extraction_method=f"{e.method}"[:64], details=e.details, status="PENDING")
         db.add(cand)
         db.flush()
         existing_keys.add(key)
@@ -396,11 +402,13 @@ def _persist_extraction(db: Session, doc: Document, case: Case, content,
             relationship_type=r.relationship_type, confidence=r.confidence,
             source_location=r.supporting.model_dump(exclude_none=True),
             source_snippet=(r.supporting.snippet or "")[:512],
-            extraction_method=r.method[:64], status="PENDING"))
+            extraction_method=r.method[:64], details=r.details, status="PENDING"))
         existing_rel.add((src_c.id, tgt_c.id, r.relationship_type))
     if skipped_rel:
-        stats.setdefault("warnings", []).append(
-            f"Relationships skipped (endpoint not a detected candidate): {', '.join(skipped_rel[:5])}")
+        # A new object: a change inside the old one would not be saved.
+        extraction.stats = {**stats, "warnings": [
+            *stats["warnings"],
+            f"Links left out, because one side was not recognised: {', '.join(skipped_rel[:5])}"]}
 
     # ---- match suggestions against the case's confirmed entities ---------
     # Every created candidate gets its own review items (the same name on
@@ -420,6 +428,10 @@ def _persist_extraction(db: Session, doc: Document, case: Case, content,
     ent_assoc = _entity_associations(db, case, case_rows)
     for cand in created:
         if cand.id in existing_sug_candidates:
+            continue
+        # The same phone, vehicle or account number is the same thing: there
+        # is nothing to decide, and accepting it finds the existing entity.
+        if cand.entity_type in ("phone", "vehicle", "account"):
             continue
         ranked = ranked_matches(cand.candidate_name,
                                 case_index.get(cand.entity_type, []),
@@ -512,6 +524,73 @@ def _loc_key(loc: dict) -> str:
         if loc.get(k) is not None:
             return f"{k}:{loc[k]}"
     return "-"
+
+
+# ------------------------------------------------------------------- tables
+
+def columns_locked(db: Session, doc: Document) -> str | None:
+    """Why the meaning of the columns cannot be changed, or None."""
+    if doc.file_type not in ("csv", "xlsx"):
+        return "This file is not a table."
+    if doc.processing_status not in ("PROCESSED", "FAILED"):
+        return "This file is still being read."
+    for model in (EntityCandidate, RelationshipCandidate):
+        if db.scalar(select(model.id).where(model.document_id == doc.id, model.status.in_(
+                ("ACCEPTED", "REJECTED"))).limit(1)):
+            return ("Some items from this file were already accepted or rejected. To read it differently, "
+                    "delete the file and upload it again.")
+    return None
+
+
+def set_columns(db: Session, doc: Document, current: CurrentUser, choice: dict[int, list[str | None]]) -> None:
+    """Read the file again with the column meanings the investigator picked.
+
+    Only possible while nothing from the file has been decided, because the
+    items found so far are replaced. The caller queues the processing."""
+    from .table_columns import REPEATABLE, ROLES
+
+    db.execute(select(Case.id).where(Case.id == doc.case_id).with_for_update())
+    db.refresh(doc)
+    if reason := columns_locked(db, doc):
+        raise ApiError("COLUMNS_LOCKED", reason, 409)
+    extraction = db.scalars(select(DocumentExtraction).where(DocumentExtraction.document_id == doc.id)).first()
+    sheets = ((extraction.stats or {}).get("sheets") or []) if extraction else []
+    for index, roles in choice.items():
+        if not 0 <= index < len(sheets) or len(roles) != len(sheets[index]["columns"]):
+            raise ApiError("BAD_COLUMNS", "The columns do not match this file. Reload the page.", 422)
+        used = [r for r in roles if r]
+        if any(r not in ROLES for r in used):
+            raise ApiError("BAD_COLUMNS", "Unknown column meaning.", 422)
+        twice = next((r for r in used if r not in REPEATABLE and used.count(r) > 1), None)
+        if twice:
+            raise ApiError("BAD_COLUMNS", f"Only one column can be “{ROLES[twice]}”.", 422)
+    for model in (RelationshipCandidate, EntityCandidate):
+        db.execute(delete(model).where(model.document_id == doc.id))
+    doc.column_choice = {**(doc.column_choice or {}), **{str(i): roles for i, roles in choice.items()}}
+    doc.processing_status = "UPLOADED"
+    doc.processing_error = None
+    db.flush()
+    record_audit(db, current, "DOCUMENT_COLUMNS_SET", "document", str(doc.id),
+                 {"case_id": doc.case_id, "filename": doc.filename})
+
+
+def original_rows(doc: Document, refs: list[int], offset: int, limit: int) -> list[dict]:
+    """The given rows of the stored file, exactly as uploaded."""
+    from .table_columns import understand
+
+    wanted = refs[offset:offset + limit]
+    try:
+        tables = extract_content(doc).tables
+    except ProcessingError as exc:
+        raise ApiError("DOCUMENT_FILE_MISSING", str(exc), 409) from exc
+    found = []
+    for index in sorted({r // table_extraction.SHEET for r in wanted}):
+        table = tables[index]
+        understand(table, (doc.column_choice or {}).get(str(index)))
+        numbers = {r % table_extraction.SHEET for r in wanted if r // table_extraction.SHEET == index}
+        found.append({"sheet": table.sheet, "columns": table.columns,
+                      "rows": [{"row": n, "cells": cells} for n, cells in table.rows if n in numbers]})
+    return found
 
 
 # ------------------------------------------------------------------- review
@@ -651,11 +730,12 @@ def backfill_entity_alias_surface_forms(db: Session, case: Case) -> int:
 def _confirmed_entity(db: Session, case: Case, etype: str, name: str) -> Entity:
     """Find-or-create the confirmed entity for an accepted candidate
     (deterministic dedup: case + type + normalized name)."""
+    name = identifiers.canonical(etype, name)
     target = normalize(name)
     for e in _case_entity_rows(db, case):
         if e.entity_type != etype:
             continue
-        names = {normalize(e.canonical_name)}
+        names = {normalize(e.canonical_name), normalize(identifiers.canonical(etype, e.canonical_name))}
         for a in (e.meta or {}).get("aliases") or []:
             if isinstance(a, str):
                 names.add(normalize(a))
@@ -779,13 +859,14 @@ def _materialize_claims(db: Session, case: Case, entity: Entity,
     return created
 
 
-def _ensure_location_row(db: Session, case: Case, name: str) -> Location | None:
+def _ensure_location_row(db: Session, case: Case, name: str,
+                         cand: EntityCandidate | None = None) -> Location | None:
     """The case's Location row for a confirmed location entity (idempotent).
 
-    Coordinates stay NULL: the platform geocodes only when a geocoder is
-    configured and never fabricates coordinates. The row exists so the
-    geospatial engine, the locations API and claim joins see real data.
+    Coordinates come only from the evidence itself (a tower file lists them);
+    without any they stay NULL. They are never looked up or estimated.
     """
+    known = (cand.details or {}) if cand is not None else {}
     target = normalize_multilingual(name or "")
     if not target:
         return None
@@ -793,9 +874,11 @@ def _ensure_location_row(db: Session, case: Case, name: str) -> Location | None:
         select(Location).where(Location.case_id == case.id)).all()
         if normalize_multilingual(l.name) == target), None)
     if existing is not None:
+        if existing.latitude is None and known.get("latitude") is not None:
+            existing.latitude, existing.longitude = known["latitude"], known["longitude"]
         return existing
     row = Location(case_id=case.id, name=(name or "").strip(),
-                   latitude=None, longitude=None)
+                   latitude=known.get("latitude"), longitude=known.get("longitude"))
     db.add(row)
     db.flush()
     return row
@@ -854,7 +937,7 @@ def accept_entity_candidate(db: Session, doc: Document, cand: EntityCandidate,
     if cand.entity_type == "location":
         # stage 6: the confirmed location gets its (coordinate-less) row,
         # then claims referring to it are attached.
-        _ensure_location_row(db, case, entity.canonical_name)
+        _ensure_location_row(db, case, entity.canonical_name, cand)
         _backfill_claim_locations(db, case, entity)
     db.commit()
     db.refresh(cand)
@@ -931,15 +1014,22 @@ def accept_relationship_candidate(db: Session, doc: Document, rel: RelationshipC
                   "candidate_id": rel.id})
         db.add(existing)
     db.flush()
+    found = _grouped_facts(db, doc, rel)
     ev = _add_evidence(db, case, doc, "extracted_relationship",
                        f"{src.candidate_name} —{rel.relationship_type}— {tgt.candidate_name} "
-                       f"(from {doc.filename})",
+                       f"(from {doc.filename})" + (f": {found['summary']}; {found['rows']}" if found else ""),
                        f"candidate:{rel.id}", rel.confidence)
     # stage 6: link the confirmed relationship row to its evidence row so
     # the graph edge can jump straight to the supporting evidence.
     meta = dict(existing.meta or {})
     meta["source_evidence_id"] = ev.id
+    if found:
+        # Two files can state the same link (the call records of both phones),
+        # so each file keeps its own count and nothing is added up twice.
+        meta["records"] = [*meta.get("records", []), {
+            "document_id": doc.id, "filename": doc.filename, "candidate_id": rel.id, **found}]
     existing.meta = meta
+    _add_days_to_timeline(db, case, rel, src, tgt, ev)
     db.commit()
     db.refresh(rel)
     record_audit(db, current, "RELATIONSHIP_ACCEPTED", "relationship_candidate", str(rel.id),
@@ -947,6 +1037,48 @@ def accept_relationship_candidate(db: Session, doc: Document, rel: RelationshipC
                   "relationship_id": existing.id, "type": rel.relationship_type})
     _settle_case_state_after_review(db, case)
     return rel
+
+
+def _grouped_facts(db: Session, doc: Document, rel: RelationshipCandidate) -> dict | None:
+    """The totals of a grouped link and where they are in the file."""
+    details = rel.details or {}
+    if "kind" not in details:
+        return None
+    extraction = db.scalars(select(DocumentExtraction).where(
+        DocumentExtraction.document_id == doc.id)).first()
+    sheets = ((extraction.stats or {}).get("sheets") or []) if extraction else []
+    return {"summary": table_extraction.summarize(details),
+            "rows": table_extraction.describe_rows(details["rows"], [s.get("sheet") for s in sheets]),
+            **{k: details.get(k) for k in ("kind", "count", "messages", "seconds", "amount", "first", "last")}}
+
+
+def _add_days_to_timeline(db: Session, case: Case, rel: RelationshipCandidate, src: EntityCandidate,
+                          tgt: EntityCandidate, evidence: Evidence) -> int:
+    """One timeline event per day of a grouped link (calls, transfers, tower
+    records). Times are kept exactly as the file states them."""
+    details = rel.details or {}
+    if "kind" not in details:
+        return 0
+    place = None
+    if details["kind"] == "sightings":
+        place = _ensure_location_row(db, case, db.get(Entity, tgt.accepted_entity_id).canonical_name)
+    known = set(db.execute(select(TimelineEvent.timestamp, TimelineEvent.description).where(
+        TimelineEvent.case_id == case.id, TimelineEvent.entity_id == src.accepted_entity_id)).all())
+    added = 0
+    for day in details["days"]:
+        moment = datetime.fromisoformat(day["first"]).replace(tzinfo=timezone.utc)
+        text = table_extraction.describe_day(details, day, src.candidate_name, tgt.candidate_name)
+        if (moment, text) in known:
+            continue  # the same day is in another file too
+        db.add(TimelineEvent(
+            case_id=case.id, entity_id=src.accepted_entity_id,
+            event_type={"calls": "call", "transfers": "transfer", "sightings": "location"}[details["kind"]],
+            timestamp=moment, description=text, evidence_id=evidence.id,
+            # Without a time of day the order of places is unknown, so such a
+            # record must not be used to judge travel times.
+            location_id=place.id if place is not None and day["timed"] else None))
+        added += 1
+    return added
 
 
 def reject_relationship_candidate(db: Session, doc: Document, rel: RelationshipCandidate,
@@ -984,7 +1116,7 @@ def accept_match(db: Session, doc: Document, match: EntityMatchSuggestion,
     # confirmed (existing) entity.
     _materialize_claims(db, case, entity, cand, match_ev)
     if entity.entity_type == "location":
-        _ensure_location_row(db, case, entity.canonical_name)
+        _ensure_location_row(db, case, entity.canonical_name, cand)
         _backfill_claim_locations(db, case, entity)
     # Phase 2: a candidate may carry several RANKED suggestions. Accepting
     # one resolves the candidate, so its remaining PENDING alternatives

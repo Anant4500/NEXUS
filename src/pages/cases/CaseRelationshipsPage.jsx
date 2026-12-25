@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, FileSearch } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { OriginalRows } from '@/components/cases/OriginalRows';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useCnaResource } from '@/hooks/useCnaResource';
@@ -48,7 +49,7 @@ export function CaseRelationshipsPage() {
                   <th className="px-3 py-2 font-medium">Type</th>
                   <th className="px-3 py-2 font-medium">To</th>
                   <th className="px-3 py-2 font-medium">Source document</th>
-                  <th className="px-3 py-2 font-medium">Supporting snippet</th>
+                  <th className="px-3 py-2 font-medium">What the document says</th>
                   <th className="px-4 py-2 font-medium" />
                 </tr>
               </thead>
@@ -70,13 +71,27 @@ export function CaseRelationshipsPage() {
                       </td>
                       <td className="px-3 py-2.5 font-medium text-navy-800">{r.target_label}</td>
                       <td className="px-3 py-2.5 text-navy-500">
-                        {meta.source_document_name || meta.source_document_id
+                        {meta.records
+                          ? meta.records.map((f) => f.filename).join(', ')
+                          : meta.source_document_name || meta.source_document_id
                           ? meta.source_document_name || `document ${meta.source_document_id}`
                           : <span className="text-navy-300">seeded record</span>}
                       </td>
-                      <td className="max-w-[280px] truncate px-3 py-2.5 text-navy-400" title={meta.source_snippet || undefined}>
-                        {meta.source_snippet || '—'}
-                      </td>
+                      {meta.records ? (
+                        <td className="max-w-[420px] px-3 py-2.5 text-navy-600">
+                          {meta.records.map((f) => (
+                            <div key={f.candidate_id} className="py-0.5">
+                              {f.summary}
+                              {meta.records.length > 1 && <span className="text-navy-400"> ({f.filename})</span>}
+                              <OriginalRows documentId={f.document_id} linkId={f.candidate_id} count={f.count} />
+                            </div>
+                          ))}
+                        </td>
+                      ) : (
+                        <td className="max-w-[280px] truncate px-3 py-2.5 text-navy-400" title={meta.source_snippet || undefined}>
+                          {meta.source_snippet || '—'}
+                        </td>
+                      )}
                       <td className="px-4 py-2.5 text-right">
                         <div className="flex items-center justify-end gap-2">
                           {meta.source_evidence_id && (

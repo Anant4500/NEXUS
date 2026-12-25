@@ -40,6 +40,8 @@ from functools import lru_cache
 from pydantic import BaseModel, Field, field_validator
 
 from ..core.config import get_settings
+from . import identifiers
+from .identifiers import RE_ACCOUNT, RE_PHONE, RE_VEHICLE
 
 logger = logging.getLogger("nexus.extraction")
 
@@ -55,7 +57,8 @@ class SourceRef(BaseModel):
     # whole document — we always already know the real id).
     document_id: int | str | None = None
     page: int | None = None
-    row: int | None = None
+    row: int | None = None      # as numbered in the file
+    sheet: str | None = None    # Excel only
     column: str | None = None
     value: str | None = None
     line: int | None = None
@@ -70,6 +73,7 @@ class ExtractedEntity(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     method: str
     source: SourceRef
+    details: dict | None = None  # grouped rows, coordinates (tables only)
 
 
 class ExtractedRelationship(BaseModel):
@@ -81,11 +85,12 @@ class ExtractedRelationship(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     method: str
     supporting: SourceRef
+    details: dict | None = None  # grouped rows: how many, when, which
 
     @field_validator("relationship_type")
     @classmethod
     def _known_type(cls, v: str) -> str:
-        allowed = {"CALLED", "OWNS", "USED", "LOCATED_AT", "ASSOCIATED_WITH",
+        allowed = {"CALLED", "MESSAGED", "OWNS", "USED", "LOCATED_AT", "ASSOCIATED_WITH",
                    "INVOLVED_IN", "TRANSFERRED_TO", "MENTIONED_IN",
                    "CONNECTED_TO", "OCCURRED_AT"}
         if v not in allowed:
@@ -120,6 +125,8 @@ class ExtractionResult(BaseModel):
     entities: list[ExtractedEntity] = Field(default_factory=list)
     relationships: list[ExtractedRelationship] = Field(default_factory=list)
     claims: list[ExtractedClaim] = Field(default_factory=list)
+    # Tables: what each sheet was read as (kind, column roles, notes).
+    sheets: list[dict] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     # Detected language (stage 5): {"code", "name", "script",
     # "confidence", "signals"} — None when undetermined.
@@ -140,12 +147,12 @@ class DocumentContent:
     """Normalized, memory-capped view of a stored document."""
 
     document_id: int
-    kind: str  # pdf | txt | csv | image
+    kind: str  # pdf | txt | csv | xlsx | image
     raw_text: str = ""
     pages: list[dict] = field(default_factory=list)      # pdf/image: {page, chars, text_head, ocr?}
     lines: list[tuple[int, str]] = field(default_factory=list)  # txt: (1-based line, text)
-    csv_columns: list[str] = field(default_factory=list)
-    csv_rows: list[tuple[int, dict]] = field(default_factory=list)  # (1-based data row, values)
+    tables: list = field(default_factory=list)           # csv/xlsx: tables.Table per sheet
+    column_choice: dict | None = None                    # csv/xlsx: roles picked by an investigator
     # Phase 1: how many pages were OCR'd (0 = pure text layer / no OCR)
     ocr_pages: int = 0
 
@@ -291,9 +298,6 @@ def _title_latin(text: str) -> str:
 # -------------------------------------------------------------------- rules
 
 RE_CASE_REF = re.compile(r"\bCASE-\d{4}-\d{3,}\b")
-RE_PHONE = re.compile(r"(?<!\d)(?:\+91[\s-]?)?9\d{9}(?!\d)")
-RE_VEHICLE = re.compile(r"(?<![A-Z0-9])[A-Z]{2}\d{1,2}[A-Z]{1,2}\d{3,4}(?!\d)")
-RE_ACCOUNT = re.compile(r"(?<![A-Z0-9])[A-Z]{2,5}\d{4,6}(?!\d)")
 RE_TITLE_NAME = re.compile(r"\b(?:Mr|Mrs|Ms|Dr)\.?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b")
 RE_INITIAL_NAME = re.compile(r"\b([A-Z])\.\s+([A-Z][a-z]{2,})\b")
 RE_NAMED = re.compile(
@@ -310,38 +314,17 @@ RE_TS_DMY = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
 # Text connective rules: a relationship is only proposed when the sentence
 # itself states it. Co-occurrence in the same document is NOT a basis.
 RE_TEXT_CALLED = re.compile(
-    r"((?:\+91[\s-]?)?9\d{9}|\b[A-Z][a-z]+\s+[A-Z][a-z]+\b)\s+called\s+"
-    r"((?:\+91[\s-]?)?9\d{9}|\b[A-Z][a-z]+\s+[A-Z][a-z]+\b)", re.I)
+    rf"({identifiers.PHONE_PATTERN}|\b[A-Z][a-z]+\s+[A-Z][a-z]+\b)\s+called\s+"
+    rf"({identifiers.PHONE_PATTERN}|\b[A-Z][a-z]+\s+[A-Z][a-z]+\b)", re.I)
 RE_TEXT_VEHICLE_OWNER = re.compile(
-    r"vehicle\s+([A-Z]{2}\d{1,2}[A-Z]{1,2}\d{3,4})\b.{0,60}?\b(?:of|registered to|owned by)\s+"
+    rf"vehicle\s+({identifiers.VEHICLE_PATTERN})\b.{{0,60}}?\b(?:of|registered to|owned by)\s+"
     r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", re.I | re.S)
 RE_TEXT_ARRIVED_VEHICLE = re.compile(
     r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+arrived in (?:a |the )?vehicle\s+"
-    r"([A-Z]{2}\d{1,2}[A-Z]{1,2}\d{3,4})", re.I)
+    rf"({identifiers.VEHICLE_PATTERN})", re.I)
 RE_TEXT_TRANSFER = re.compile(
     r"transfer(?:red)?\b.{0,40}?\bfrom\s+([A-Z]{2,5}\d{4,6})\b.{0,40}?\bto\s+([A-Z]{2,5}\d{4,6})",
     re.I)
-
-# CSV column aliases -> canonical field.
-_CSV_ALIASES = {
-    "person": {"person", "name", "party", "individual", "suspect", "person_name", "full_name"},
-    "phone": {"phone", "mobile", "phone_number", "contact", "handset", "number", "caller", "callee", "call_from", "call_to"},
-    "vehicle": {"vehicle", "vehicle_no", "vehicle_number", "reg_no", "registration", "vehicle_registration"},
-    "location": {"location", "place", "address", "area", "cell_tower", "station", "city"},
-    "timestamp": {"timestamp", "time", "datetime", "date_time", "start_time", "registered_on", "observed_on", "posted_on", "date"},
-    "account": {"account", "account_no", "bank_account", "from_account", "to_account", "acct"},
-    "organization": {"organization", "org", "company", "firm", "organisation"},
-    "case_reference": {"case", "case_number", "case_ref", "case_reference"},
-}
-
-
-def _classify_name_value(value: str) -> str:
-    """A transaction 'name' column holds either a person or an organization."""
-    v = (value or "").strip()
-    if _ORG_SUFFIX.search(v):
-        return "organization"
-    return "person"
-
 
 def _snippet(text: str, limit: int = 240) -> str:
     text = re.sub(r"\s+", " ", text).strip()
@@ -404,15 +387,18 @@ class RuleBasedExtractionProvider(ExtractionProvider):
         case_entities = case_entities or {}
         result = ExtractionResult()
         lang_code: str | None = None
-        if content.kind != "csv":
+        if not content.tables:
             from .language import detect_language
 
             lang_info = detect_language(content.raw_text or "")
             if lang_info is not None:
                 result.language = lang_info.__dict__
                 lang_code = lang_info.code
-        if content.kind == "csv":
-            self._extract_csv(content, case_entities, result)
+        if content.tables:
+            from .table_extraction import extract
+
+            result.entities, result.relationships, result.sheets = extract(
+                content.tables, content.column_choice, content.document_id)
         else:
             self._extract_text(content, case_entities, result)
             if lang_code in ("hi", "mr", "ur"):
@@ -422,7 +408,8 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                 # structured was_at claim pattern — additive; the claim is
                 # only a candidate until its subject is accepted.
                 self._extract_claims_en(content, case_entities, result)
-        self._dedupe_in_document(result)
+        if not content.tables:  # table rows are already grouped
+            self._dedupe_in_document(result)
         if not result.entities and not result.relationships and not result.claims:
             result.warnings.append("No extractable entities or relationships were detected.")
         return result
@@ -449,15 +436,15 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                     method="pattern:case_reference", source=src()))
             for m in RE_PHONE.finditer(text):
                 result.entities.append(ExtractedEntity(
-                    type="phone", name=m.group(0).replace(" ", "").replace("-", ""),
+                    type="phone", name=identifiers.phone(m.group(0)) or m.group(0),
                     confidence=0.95, method="pattern:phone", source=src()))
             for m in RE_VEHICLE.finditer(text):
                 result.entities.append(ExtractedEntity(
-                    type="vehicle", name=m.group(0), confidence=0.95,
+                    type="vehicle", name=identifiers.vehicle(m.group(0)), confidence=0.95,
                     method="pattern:vehicle", source=src()))
-            for m in RE_ACCOUNT.finditer(text):
+            for number in (*RE_ACCOUNT.findall(text), *identifiers.RE_ACCOUNT_NAMED.findall(text)):
                 result.entities.append(ExtractedEntity(
-                    type="account", name=m.group(0), confidence=0.80,
+                    type="account", name=number, confidence=0.80,
                     method="pattern:account", source=src()))
 
             # --- case-entity gazetteer ----------------------------------
@@ -598,146 +585,29 @@ class RuleBasedExtractionProvider(ExtractionProvider):
     def _text_pair(self, result, a, b, rel_type, conf, source: SourceRef):
         def kind_of(value: str) -> str:
             v = value.strip()
-            if RE_PHONE.fullmatch(v.replace(" ", "")):
+            if RE_PHONE.fullmatch(v):
                 return "phone"
-            if RE_VEHICLE.fullmatch(v):
+            if RE_VEHICLE.fullmatch(v.upper()):
                 return "vehicle"
             if RE_ACCOUNT.fullmatch(v):
                 return "account"
             return "person"
 
+        a, b = ((k, identifiers.canonical(k, v.strip())) for k, v in ((kind_of(a), a), (kind_of(b), b)))
+        # "registered to Sunita Pawar" names a person, known or not. Without
+        # this the link would be dropped for want of its second end.
+        named = {_norm_name(e.name) for e in result.entities if e.type == "person"}
+        for kind, name in (a, b):
+            if kind == "person" and _norm_name(name) not in named and re.fullmatch(
+                    r"[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+", name):
+                result.entities.append(ExtractedEntity(
+                    type="person", name=name, confidence=0.70,
+                    method=f"rule:text_{rel_type.lower()}", source=source))
         result.relationships.append(ExtractedRelationship(
-            source_type=kind_of(a), source_name=a.strip(),
-            target_type=kind_of(b), target_name=b.strip(),
+            source_type=a[0], source_name=a[1],
+            target_type=b[0], target_name=b[1],
             relationship_type=rel_type, confidence=conf,
             method=f"rule:text_{rel_type.lower()}", supporting=source))
-
-    # -- csv ---------------------------------------------------------------
-    def _extract_csv(self, content: DocumentContent, case_entities, result):
-        if not content.csv_columns:
-            result.warnings.append("CSV had no usable header row.")
-            return
-
-        # Classify each column once: role = (canonical, special)
-        roles: dict[str, tuple[str, str]] = {}
-        for col in content.csv_columns:
-            key = col.strip().lower()
-            if key == "caller":
-                roles[col] = ("phone", "caller")
-            elif key == "callee":
-                roles[col] = ("phone", "callee")
-            elif key in ("from_name", "to_name", "caller_name", "callee_name"):
-                roles[col] = ("name",
-                              "from_name" if key in ("from_name", "caller_name")
-                              else "to_name")
-            elif key in ("from_account", "to_account"):
-                roles[col] = ("account", key)
-            else:
-                for canonical, aliases in _CSV_ALIASES.items():
-                    if key in aliases:
-                        roles[col] = (canonical, canonical)
-                        break
-
-        for row_no, row in content.csv_rows:
-            def src_row(column: str | None = None, value: str | None = None) -> SourceRef:
-                return SourceRef(document_id=content.document_id, row=row_no,
-                                 column=column, value=value,
-                                 snippet=_snippet(str(dict(row)), 200))
-
-            row_entities: dict[str, str] = {}
-
-            for col, (canonical, special) in roles.items():
-                value = (row.get(col) or "").strip()
-                if not value:
-                    continue
-                if canonical in ("phone",):
-                    row_entities.setdefault("phone", value)
-                    result.entities.append(ExtractedEntity(
-                        type="phone", name=value, confidence=0.95,
-                        method="pattern:phone", source=src_row(col, value)))
-                elif canonical == "vehicle":
-                    row_entities.setdefault("vehicle", value)
-                    result.entities.append(ExtractedEntity(
-                        type="vehicle", name=value, confidence=0.95,
-                        method="pattern:vehicle", source=src_row(col, value)))
-                elif canonical == "case_reference":
-                    if RE_CASE_REF.fullmatch(value):
-                        row_entities.setdefault("case_reference", value)
-                        result.entities.append(ExtractedEntity(
-                            type="case", name=value, confidence=0.98,
-                            method="pattern:case_reference", source=src_row(col, value)))
-                elif canonical == "account":
-                    row_entities.setdefault("account", value)
-                    result.entities.append(ExtractedEntity(
-                        type="account", name=value, confidence=0.80,
-                        method="pattern:account", source=src_row(col, value)))
-                elif canonical == "person":
-                    row_entities.setdefault("person", value)
-                    result.entities.append(ExtractedEntity(
-                        type="person", name=value, confidence=0.90,
-                        method="structured:person_column", source=src_row(col, value)))
-                elif canonical == "location":
-                    row_entities.setdefault("location", value)
-                    result.entities.append(ExtractedEntity(
-                        type="location", name=value, confidence=0.80,
-                        method="structured:location_column", source=src_row(col, value)))
-                elif canonical == "organization":
-                    row_entities.setdefault("organization", value)
-                    result.entities.append(ExtractedEntity(
-                        type="organization", name=value, confidence=0.90,
-                        method="structured:organization_column", source=src_row(col, value)))
-                elif canonical == "name":
-                    etype = _classify_name_value(value)
-                    row_entities.setdefault(etype, value)
-                    result.entities.append(ExtractedEntity(
-                        type=etype, name=value, confidence=0.85,
-                        method=f"structured:{special}_column", source=src_row(col, value)))
-                elif canonical == "timestamp":
-                    pass  # context for events, no standalone candidate
-                # unknown columns are deliberately ignored (handled gracefully)
-
-            # --- structured relationship rules (explicit pairs only) -----
-            def val_of(special: str) -> str | None:
-                for col, (canonical, s) in roles.items():
-                    if s == special:
-                        v = (row.get(col) or "").strip()
-                        if v:
-                            return v
-                return None
-
-            caller_v, callee_v = val_of("caller"), val_of("callee")
-            if caller_v and callee_v and RE_PHONE.fullmatch(caller_v) and RE_PHONE.fullmatch(callee_v):
-                result.relationships.append(ExtractedRelationship(
-                    source_type="phone", source_name=caller_v,
-                    target_type="phone", target_name=callee_v,
-                    relationship_type="CALLED", confidence=0.90,
-                    method="rule:column_pair_cdr",
-                    supporting=src_row(column="caller,callee")))
-            from_v, to_v = val_of("from_account"), val_of("to_account")
-            if from_v and to_v and RE_ACCOUNT.fullmatch(from_v) and RE_ACCOUNT.fullmatch(to_v):
-                result.relationships.append(ExtractedRelationship(
-                    source_type="account", source_name=from_v,
-                    target_type="account", target_name=to_v,
-                    relationship_type="TRANSFERRED_TO", confidence=0.90,
-                    method="rule:column_pair_transfer",
-                    supporting=src_row(column="from_account,to_account")))
-            person = row_entities.get("person")
-            if person:
-                for other, rel_type, conf, method in (
-                    ("phone", "OWNS", 0.90, "rule:column_pair_person_phone"),
-                    ("vehicle", "OWNS", 0.90, "rule:column_pair_person_vehicle"),
-                    ("location", "LOCATED_AT", 0.80, "rule:column_pair_person_location"),
-                    ("case_reference", "INVOLVED_IN", 0.80, "rule:column_pair_person_case"),
-                    ("organization", "ASSOCIATED_WITH", 0.70, "rule:column_pair_person_org"),
-                    ("account", "OWNS", 0.85, "rule:column_pair_person_account"),
-                ):
-                    if row_entities.get(other):
-                        result.relationships.append(ExtractedRelationship(
-                            source_type="person", source_name=person,
-                            target_type=other if other != "case_reference" else "case",
-                            target_name=row_entities[other],
-                            relationship_type=rel_type, confidence=conf,
-                            method=method, supporting=src_row()))
 
     # -- multilingual text (hi / mr / ur) -----------------------------------
     def _multilingual_surface_index(self, lang: str) -> dict[str, tuple[str, str]]:

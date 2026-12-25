@@ -12,6 +12,7 @@ pydantic-settings>=2.2     # .env-backed configuration
 email-validator>=2.0     # EmailStr in schemas
 bcrypt>=4.0                # password hashing
 pypdf>=4.0                 # PDF text extraction for document ingestion
+openpyxl>=3.1              # Excel files (.xlsx)
 
 # Recommended - each of these unlocks a capability, and the system degrades to a
 # stated fallback (visible in the System view) when one is absent.

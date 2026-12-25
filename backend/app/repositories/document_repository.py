@@ -68,6 +68,7 @@ def document_out_fields(db: Session, case, doc: Document,
         "language_confidence": doc.language_confidence,
         "translation_status": doc.translation_status,
         "processing_method": doc.processing_method,
+        "read_as": doc.read_as,
         # stage 7 real processing provenance
         "processing_started_at": doc.processing_started_at,
         "processing_seconds": doc.processing_seconds,

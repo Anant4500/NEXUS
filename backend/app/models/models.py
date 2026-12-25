@@ -195,6 +195,12 @@ class Document(Base):
     translation_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # Which pipeline processed it (e.g. "rules", "rules+multilingual:hi").
     processing_method: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # CSV and Excel: what the file was read as: calls | transfers | towers |
+    # list, or "unclear" when an investigator has to pick the columns.
+    read_as: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # CSV and Excel: the column meanings an investigator picked, per sheet:
+    # {"0": ["caller", "callee", null, ...]}. NULL => worked out by NEXUS.
+    column_choice: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     case: Mapped["Case"] = relationship(back_populates="documents")
     evidence: Mapped[list["Evidence"]] = relationship(back_populates="document")
@@ -433,6 +439,8 @@ class EntityCandidate(Base):
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)  # extraction confidence, 0..1
     source_location: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # {"page": n, "snippet": "..."} | {"row": n, "column": "...", "value": "..."} | {"line": n, "snippet": "..."}
+    # Tables: the rows grouped into this item ({count, rows, latitude, longitude}).
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     source_snippet: Mapped[str | None] = mapped_column(String(512), nullable=True)
     extraction_method: Mapped[str] = mapped_column(String(64), default="rule", nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="PENDING", index=True, nullable=False)
@@ -470,6 +478,8 @@ class RelationshipCandidate(Base):
     relationship_type: Mapped[str] = mapped_column(String(48), index=True, nullable=False)
     # CALLED | OWNS | USED | LOCATED_AT | ASSOCIATED_WITH | TRANSFERRED_TO | ...
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Tables: the rows grouped into this link (see table_extraction).
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     source_location: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     source_snippet: Mapped[str | None] = mapped_column(String(512), nullable=True)
     extraction_method: Mapped[str] = mapped_column(String(64), default="rule", nullable=False)

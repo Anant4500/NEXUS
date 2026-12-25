@@ -24,17 +24,17 @@ NEXUS is a shared workspace for criminal investigations.
 | Sign in and open the app | **Works** since step 3 | Done |
 | Several investigators on one case | **Works** since step 4 | Done |
 | Open a case | **Works** since step 3. It failed every time before | Done |
-| Upload evidence | Works for PDF, text, CSV and images. Excel is refused | Step 5 |
-| Read call and phone lists | **Mostly fails** (see below) | Step 5 |
-| Review what was found | Works, but large call lists create far too many items | Step 5 |
-| Graph | Works from accepted data | Step 5 improves its input |
+| Upload evidence | **Works** for PDF, text, CSV, Excel (`.xlsx`), scans and photos since step 5 | Done |
+| Read call and phone lists | **Works** since step 5, also bank and tower files | Done |
+| Review what was found | **Works** since step 5. Calls are grouped, and a list can be accepted in one step | Done |
+| Graph | **Works** since step 5. Until then no case ever showed its graph: the boxes stayed invisible | Done |
 | Run analysis | **Fails** on cases that are not in exactly the expected state | Step 6 |
 | Search | **No longer crashes** since step 4. Step 6 checks how good the results are | Step 6 |
 | Investigation report | On screen only. There is no file to download or print | Step 7 |
 
-### How call and phone lists are read today
+### How call and phone lists were read before step 5
 
-Tested by running sample files through the current reader:
+All eight are read correctly now:
 
 | File | Result |
 |---|---|
@@ -105,23 +105,27 @@ Built for a public website from the start:
 
 **Result:** checked in the browser with two investigators on one case, an admin, a read-only analyst, and an outsider who could not see it.
 
-### Step 5: Evidence files
+### Step 5: Evidence files ✅ Done
 
-- **Call lists:** recognise common headers (A Party, Calling Number, Caller and others), all Indian mobile numbers, and formats with `+91` or spaces.
-- **Phone lists:** connect each number to its owner's name.
-- **Bank transactions and tower data:** link accounts, and link phones to places and times.
-- **Excel files** (`.xlsx`) as well as CSV.
-- **Group repeated calls:** one link per pair of phones with the number of calls, first and last call, and total duration, instead of one item per row. Every original row stays available as evidence.
-- Add calls to the case timeline.
-- **Scanned documents and photos,** using Tesseract. NEXUS must first be taught where Windows installs it.
-- If a file's columns are not recognised, show them and let the user choose what each one means.
-- Raise the limit of 2,000 rows per file, which is too small for call records.
+- **Call lists** are recognised from the column names that Airtel, Jio, Vi and others use, with title lines above the table, and with incoming calls credited to the phone that made them.
+- **One form for every number:** `9822044117`, `+91 98220 44117` and `098220-44117` are the same phone. The same goes for vehicle and account numbers.
+- **Phone lists** connect each number to its owner. **Bank files** link accounts with totals. **Tower files** link phones to places, with the coordinates from the file.
+- **Excel files** (`.xlsx`), every sheet. The old `.xls` format is refused with advice on how to save it.
+- **Rows are grouped:** one link per pair of phones with the number of calls, first and last call and total duration. "Show rows" opens the original rows of the file.
+- **Accept all** decides a whole list in one step, after a confirmation.
+- Accepted calls, transfers and tower records appear on the **timeline**, one entry per day and pair. It can be searched and filtered.
+- **Scans and photos** are read with Tesseract, which NEXUS now finds on Windows by itself.
+- If the columns are not recognised, NEXUS shows them and **the investigator chooses** what each one means. Wrong guesses can be corrected the same way.
+- Rows that could not be used are counted and explained, never skipped silently.
+- Limits are now 100,000 rows and 25 MB per file. A six-month call record (6,000 rows) is read in about two seconds.
+- Also fixed: the graph was never visible in any case; times from evidence were shown 5½ hours late; links to a person not yet known were dropped without a word.
 
-**You will see:** all eight sample files above read correctly.
+**Result:** checked in the browser with a call list, an Excel file with two sheets, a file with unknown columns and a scan, up to the graph, map and timeline.
 
 ### Step 6: Case workflow and search
 
 - Run analysis whenever the case has accepted data, including on the demo cases.
+- **Names in running text:** find people named in FIRs and statements more reliably. Today a new name is found only in phrases such as "named ..." or "registered to ...".
 - **Suspicious patterns:** look for possible burner phones, money moving in circles, and deposits split to stay under a limit in real cases. The code exists, but it has only ever run on built-in sample data.
 - Allow new uploads and processing after an analysis, and handle a case where everything was rejected.
 - Check search across people, phones, documents and cases, and improve weak results. The crash itself was fixed in step 4.

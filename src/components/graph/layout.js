@@ -22,10 +22,10 @@ export function computeNetworkLayout(entities = [], relationships = []) {
   }));
 
   forceSimulation(nodes)
-    .force('link', forceLink(links).id((d) => d.id).distance(140).strength(0.12))
-    .force('charge', forceManyBody().strength(-320))
+    .force('link', forceLink(links).id((d) => d.id).distance(210).strength(0.12))
+    .force('charge', forceManyBody().strength(-700))
     .force('center', forceCenter(0, 0))
-    .force('collide', forceCollide(58))
+    .force('collide', forceCollide(100))
     .stop()
     .tick(160);
 

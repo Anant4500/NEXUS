@@ -24,7 +24,7 @@ DEMO_LOGINS = os.path.join(BACKEND, "local_data", "demo-logins.txt")
 API_READY = "http://127.0.0.1:8001/api/v1/readyz"
 APP = "http://localhost:5173"
 NEEDED = ("fastapi", "uvicorn", "sqlalchemy", "alembic", "bcrypt", "networkx",
-          "pydantic_settings", "multipart", "email_validator", "pypdf")
+          "pydantic_settings", "multipart", "email_validator", "pypdf", "openpyxl")
 
 
 def say(text: str) -> None:

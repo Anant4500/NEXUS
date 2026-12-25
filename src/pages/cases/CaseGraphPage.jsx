@@ -8,6 +8,7 @@ import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { NetworkGraph } from '@/components/graph/NetworkGraph';
+import { OriginalRows } from '@/components/cases/OriginalRows';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService, graphService, analysisService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
@@ -164,7 +165,7 @@ export function CaseGraphPage() {
 
   const selectedEntity = selected ? byId[selected] : null;
   const selectedEdgeRow = selectedEdge
-    ? data?.relationships.find((r) => String(r.id) === selectedEdge.id) || null
+    ? data?.relationships.find((r) => r.id === selectedEdge.id) || null
     : null;
   const entityEdges = useMemo(
     () => (selectedEntity ? data?.relationships.filter((r) => r.source_entity_id === selectedEntity.id || r.target_entity_id === selectedEntity.id) || [] : []),
@@ -458,7 +459,13 @@ export function CaseGraphPage() {
                     From <span className="font-medium">{prov.source_document_name}</span>
                     {prov.extraction_method && <span className="figure ml-1 text-[10px] text-navy-400">({prov.extraction_method})</span>}
                   </p>
-                  {prov.source_snippet && (
+                  {selectedEdgeRow.metadata?.records?.map((f) => (
+                    <div key={f.candidate_id} className="mt-1 text-[12px] text-navy-600">
+                      {f.summary}
+                      <OriginalRows documentId={f.document_id} linkId={f.candidate_id} count={f.count} />
+                    </div>
+                  ))}
+                  {prov.source_snippet && !selectedEdgeRow.metadata?.records && (
                     <p className="mt-1 border-l-2 border-line pl-2 text-[11.5px] italic text-navy-500">“{prov.source_snippet}”</p>
                   )}
                   <div className="mt-2 flex flex-wrap gap-1.5">

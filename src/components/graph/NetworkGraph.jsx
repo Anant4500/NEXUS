@@ -6,6 +6,7 @@ import { computeNetworkLayout, computeHierarchicalLayout } from './layout';
 import { RELATIONSHIP_TYPES } from '@/lib/constants';
 
 const nodeTypes = { entity: EntityNode };
+const NONE = []; // one shared empty list: a new one on every render would redo the layout
 
 function edgeLabel(rel) {
   if (rel.label) return rel.label;
@@ -22,13 +23,16 @@ function edgeLabel(rel) {
  *   graph small); `highlightIds` dims everything outside the highlight set.
  * - `onlyRenderVisibleElements` avoids rendering off-screen nodes.
  *
- * Callbacks: onSelect(nodeId|null), onEdgeSelect(relationship).
+ * Callbacks: onSelect(entityId|null), onEdgeSelect(relationship).
+ *
+ * React Flow finds nodes by *text* id. With the numeric ids of the API it never
+ * learns their size and keeps every node hidden, so ids are converted here.
  */
 export function NetworkGraph({
-  entities = [],
-  relationships = [],
-  evidenceNodes = [],
-  evidenceEdges = [],
+  entities = NONE,
+  relationships = NONE,
+  evidenceNodes = NONE,
+  evidenceEdges = NONE,
   visibleIds = null,
   highlightIds = null,
   selectedId,
@@ -50,7 +54,7 @@ export function NetworkGraph({
       layout.nodes
         .filter((n) => !visibleIds || visibleIds.has(n.id))
         .map((entity) => ({
-          id: entity.id,
+          id: String(entity.id),
           type: 'entity',
           position: { x: entity.x, y: entity.y },
           data: {
@@ -70,9 +74,9 @@ export function NetworkGraph({
           const meta = RELATIONSHIP_TYPES[l.type] || RELATIONSHIP_TYPES.associate;
           const dim = Boolean(highlightIds) && !(highlightIds.has(l.sourceId) && highlightIds.has(l.targetId));
           return {
-            id: l.id,
-            source: l.sourceId,
-            target: l.targetId,
+            id: String(l.id),
+            source: String(l.sourceId),
+            target: String(l.targetId),
             label: edgeLabel(l),
             data: { rel: l },
             style: {
@@ -95,11 +99,11 @@ export function NetworkGraph({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        onNodeClick={(_, node) => onSelect?.(node.id)}
+        onNodeClick={(_, node) => onSelect?.(node.data.entity.id)}
         onEdgeClick={(_, edge) => onEdgeSelect?.(edge.data.rel)}
         onPaneClick={() => onSelect?.(null)}
         fitView
-        fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
+        fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
         minZoom={0.15}
         maxZoom={1.8}
         nodesConnectable={false}

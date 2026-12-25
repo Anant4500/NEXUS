@@ -23,16 +23,16 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from ...core.errors import not_found
 from ...repositories import case_repository as case_repo
 from ...repositories import document_repository as repo
-from ...schemas.v1 import (DocumentDetailOut, DocumentOut, DocumentStatusOut,
-                           EntityCandidateOut, ExtractionOut,
-                           MatchSuggestionOut, RelationshipCandidateOut,
-                           ReviewDecision)
+from ...schemas.v1 import (ColumnRoleOut, ColumnsIn, DocumentDetailOut, DocumentOut,
+                           DocumentStatusOut, DocumentTableOut, EntityCandidateOut,
+                           ExtractionOut, MatchSuggestionOut, OriginalRowsOut,
+                           RelationshipCandidateOut, ReviewDecision, SheetOut, TableRowOut)
 from ...security.rbac import CurrentUser, get_current_user, require_roles
 from ...services import document_service
 from ...services import case_access
@@ -266,6 +266,56 @@ def extraction(document_id: int, db: Session = Depends(get_db_checked),
                current: CurrentUser = Depends(get_current_user)):
     doc = case_access.require_document_access(db, document_id, current)
     return _extraction_out(db, doc)
+
+
+# ------------------------------------------------------------------- tables
+
+@router.get("/documents/{document_id}/table", response_model=DocumentTableOut,
+            summary="How a CSV or Excel file was read, with its first rows")
+def document_table(document_id: int, db: Session = Depends(get_db_checked),
+                   current: CurrentUser = Depends(get_current_user)):
+    from ...services.table_columns import ROLES
+
+    doc = case_access.require_document_access(db, document_id, current)
+    extraction = repo.extraction_for(db, doc)
+    sheets = ((extraction.stats or {}).get("sheets") or []) if extraction else []
+    previews = ((extraction.rows or {}).get("sheets") or []) if extraction else []
+    return DocumentTableOut(
+        sheets=[SheetOut(**sheet, preview=[TableRowOut(row=r[0], cells=r[1:]) for r in rows])
+                for sheet, rows in zip(sheets, previews)],
+        roles=[ColumnRoleOut(value=v, label=label) for v, label in ROLES.items()],
+        locked=document_service.columns_locked(db, doc))
+
+
+@router.put("/documents/{document_id}/columns", response_model=DocumentOut,
+            summary="Say what the columns mean and read the file again")
+def set_document_columns(document_id: int, body: ColumnsIn, background: BackgroundTasks,
+                         db: Session = Depends(get_db_checked),
+                         current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
+    from ...services import processing_worker
+
+    doc = case_access.require_document_access(db, document_id, current)
+    document_service.set_columns(db, doc, current, body.sheets)
+    job, _ = processing_worker.enqueue_document_job(db, doc.id, doc.case_id)
+    db.commit()
+    db.refresh(doc)
+    if not processing_worker.worker_active():
+        background.add_task(processing_worker.run_job, job.id)
+    return DocumentOut(**_detail_fields(db, doc))
+
+
+@router.get("/documents/{document_id}/extraction/relationships/{rel_id}/rows",
+            response_model=OriginalRowsOut,
+            summary="The original rows of the file behind a grouped link")
+def relationship_rows(document_id: int, rel_id: int,
+                      offset: int = Query(default=0, ge=0), limit: int = Query(default=100, ge=1, le=500),
+                      db: Session = Depends(get_db_checked),
+                      current: CurrentUser = Depends(get_current_user)):
+    doc = case_access.require_document_access(db, document_id, current)
+    rel = document_service._get_rel_candidate(db, doc, rel_id)
+    refs = (rel.details or {}).get("rows") or []
+    return OriginalRowsOut(total=len(refs),
+                           sheets=document_service.original_rows(doc, refs, offset, limit) if refs else [])
 
 
 # ------------------------------------------------------------------- review
