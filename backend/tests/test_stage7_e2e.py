@@ -39,7 +39,6 @@ from app.models import Case as _Case  # noqa: E402
 
 RUN = time.strftime("%Y%m%d-%H%M%S")
 # `client`, `auth`, `analyst` and `investigator_b` come from conftest
-# (Supabase tokens).
 FIXTURES = os.path.abspath(os.path.join(
     os.path.dirname(__file__), "..", "..", "data", "documents"))
 

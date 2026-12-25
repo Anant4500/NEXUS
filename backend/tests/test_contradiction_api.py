@@ -14,15 +14,13 @@ import pytest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
-from auth_helpers import ROLE_IDENTITIES, bearer, mint_supabase_token  # noqa: E402
+from auth_helpers import bearer  # noqa: E402
 
-# `client`, `investigator` and `admin` come from conftest (Supabase tokens).
-# The analysis (legacy) endpoints are authorized by the same Supabase
-# identity; the NEXUS role maps to the pipeline's investigator/admin
-# principals.
+# `client`, `investigator` and `admin` come from conftest. The analysis API
+# maps the NEXUS role to its own investigator/admin principals.
 
 
-def test_list_returns_findings_and_config(client):
+def test_list_returns_findings_and_config(client, investigator):
     r = client.get("/api/contradictions", headers=investigator)
     assert r.status_code == 200
     body = r.json()
@@ -34,13 +32,13 @@ def test_list_returns_findings_and_config(client):
     assert "not conclusions" in body["disclaimer"]
 
 
-def test_list_reports_what_it_declined_to_flag(client):
+def test_list_reports_what_it_declined_to_flag(client, investigator):
     body = client.get("/api/contradictions", headers=investigator).json()
     assert body["skipped"], "the engine must show where it declined to draw a conclusion"
     assert all({"check", "reason"} <= set(s) for s in body["skipped"])
 
 
-def test_filters(client):
+def test_filters(client, investigator):
     all_items = client.get("/api/contradictions", headers=investigator).json()
     high = client.get("/api/contradictions?severity=high", headers=investigator).json()
     assert all(i["severity"] == "high" for i in high["items"])
@@ -52,7 +50,7 @@ def test_filters(client):
     assert one_type["total"] >= 1
 
 
-def test_detail_carries_full_provenance_and_documents(client):
+def test_detail_carries_full_provenance_and_documents(client, investigator):
     listing = client.get("/api/contradictions", headers=investigator).json()
     cid = listing["items"][0]["id"]
     r = client.get(f"/api/contradictions/{cid}", headers=investigator)
@@ -66,27 +64,24 @@ def test_detail_carries_full_provenance_and_documents(client):
     assert body["documents"], "the drawer must be able to show the original record"
 
 
-def test_unknown_contradiction_is_404(client):
+def test_unknown_contradiction_is_404(client, investigator):
     assert client.get("/api/contradictions/C999", headers=investigator).status_code == 404
 
 
 def test_missing_or_bad_token_is_rejected(client):
     """
-    The analysis endpoints are authorized by the Supabase identity: a missing
-    token is an error, and a token that cannot be verified is an error too.
-    There is no default role and no auth bypass.
+    A missing session is an error, and so is one that does not exist. There
+    is no default role and no bypass.
     """
     # No Authorization header at all.
     assert client.get("/api/contradictions").status_code == 401
     assert client.get("/api/contradictions/C001").status_code == 401
-    # A bearer token that fails verification (wrong signing secret).
-    bad = bearer(mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR"]["sub"],
-                                     secret="not-the-project-secret"))
+    bad = bearer("not-a-session")
     assert client.get("/api/contradictions", headers=bad).status_code == 401
     assert client.get("/api/contradictions/C001", headers=bad).status_code == 401
 
 
-def test_endpoints_are_permission_checked(client):
+def test_endpoints_are_permission_checked(client, investigator):
     """
     Both endpoints run through `require()` before answering, and both
     permissions they ask for are held by the investigator role — so a
@@ -98,13 +93,13 @@ def test_endpoints_are_permission_checked(client):
     assert client.get("/api/contradictions", headers=investigator).status_code == 200
 
 
-def test_admin_sees_the_same_findings(client):
+def test_admin_sees_the_same_findings(client, investigator, admin):
     a = client.get("/api/contradictions", headers=investigator).json()
     b = client.get("/api/contradictions", headers=admin).json()
     assert [i["id"] for i in a["items"]] == [i["id"] for i in b["items"]]
 
 
-def test_response_is_stable_across_calls(client):
+def test_response_is_stable_across_calls(client, investigator):
     """Two identical requests must not renumber the findings."""
     a = client.get("/api/contradictions", headers=investigator).json()
     b = client.get("/api/contradictions", headers=investigator).json()
@@ -113,16 +108,16 @@ def test_response_is_stable_across_calls(client):
 
 # ------------------------------------------------------- impact simulator
 
-def test_impact_requires_something_to_withhold(client):
+def test_impact_requires_something_to_withhold(client, investigator):
     assert client.get("/api/impact", headers=investigator).status_code == 400
 
 
-def test_impact_rejects_an_unknown_source(client):
+def test_impact_rejects_an_unknown_source(client, investigator):
     r = client.get("/api/impact?source_id=NOPE/1", headers=investigator)
     assert r.status_code == 404
 
 
-def test_impact_returns_a_diff(client):
+def test_impact_returns_a_diff(client, investigator):
     r = client.get("/api/impact?source_id=FIR/2026/0107", headers=investigator)
     assert r.status_code == 200
     body = r.json()
@@ -132,7 +127,7 @@ def test_impact_returns_a_diff(client):
     assert "re-run" in body["method"]
 
 
-def test_impact_accepts_repeated_record_ids(client):
+def test_impact_accepts_repeated_record_ids(client, investigator):
     """The contradiction engine cites CDR rows, so the endpoint must take several."""
     r = client.get("/api/impact?record_id=C000054&record_id=C000017", headers=investigator)
     assert r.status_code == 200
@@ -141,7 +136,7 @@ def test_impact_accepts_repeated_record_ids(client):
     assert any(c["type"] == "timeline_conflict" for c in body["contradictions_resolved"])
 
 
-def test_impact_does_not_disturb_the_served_baseline(client):
+def test_impact_does_not_disturb_the_served_baseline(client, investigator):
     """A simulation must not change what the other endpoints report afterwards."""
     before = client.get("/api/stats", headers=investigator).json()
     before_c = client.get("/api/contradictions", headers=investigator).json()["total"]

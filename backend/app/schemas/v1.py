@@ -8,9 +8,10 @@ stay free of hand-mapped dicts.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (BaseModel, ConfigDict, EmailStr, Field, StringConstraints,
+                      field_validator)
 
 
 # ------------------------------------------------------------------- shared
@@ -27,10 +28,10 @@ class Page(BaseModel):
 
 # --------------------------------------------------------------------- auth
 
-# There is no login request/response schema: authentication is Supabase Auth
-# (the client exchanges credentials with Supabase, not with NEXUS). The only
-# auth surface NEXUS exposes is GET /auth/me (UserOut), which returns the
-# NEXUS profile + role for the verified Supabase identity.
+Role = Literal["ANALYST", "INVESTIGATOR", "SUPERVISOR", "ADMIN"]
+PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+Password = Annotated[str, Field(min_length=1, max_length=200)]
+
 
 class UserOut(ORMModel):
     id: int
@@ -38,7 +39,50 @@ class UserOut(ORMModel):
     name: str
     email: str
     role: str
+    status: str                    # ACTIVE | PENDING | DISABLED
+    must_change_password: bool
+    last_login_at: datetime | None
     created_at: datetime
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=1, max_length=255)
+    password: Password
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: Password
+    new_password: Password
+
+
+class SignupIn(BaseModel):
+    name: PersonName
+    email: EmailStr
+    password: Password
+
+
+class AuthOptionsOut(BaseModel):
+    signup_enabled: bool
+
+
+class UserCreate(BaseModel):
+    name: PersonName
+    email: EmailStr
+    role: Role = "INVESTIGATOR"
+    officer_id: str | None = Field(default=None, max_length=32)
+
+
+class UserUpdate(BaseModel):
+    name: PersonName | None = None
+    officer_id: str | None = Field(default=None, max_length=32)
+    role: Role | None = None
+    is_active: bool | None = None
+
+
+class UserWithPasswordOut(BaseModel):
+    """Returned once, when an administrator creates or resets an account."""
+    user: UserOut
+    temporary_password: str
 
 
 # -------------------------------------------------------------------- cases
@@ -96,8 +140,9 @@ class CaseDetail(CaseOut):
 
 
 class CaseCreate(BaseModel):
-    case_number: str = Field(pattern=r"^[A-Z]{2,8}-\d{4}-\d{3,}$",
-                             description="e.g. CASE-2026-004")
+    # Omitted => the next free CASE-<year>-<number>.
+    case_number: str | None = Field(default=None, pattern=r"^[A-Z]{2,8}-\d{4}-\d{3,}$",
+                                    description="e.g. CASE-2026-004")
     title: str = Field(min_length=3, max_length=255)
     description: str | None = None
     status: str = "OPEN"

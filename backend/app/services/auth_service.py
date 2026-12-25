@@ -1,9 +1,5 @@
-"""Audit helper for the platform.
-
-Authentication itself no longer lives here: identity is provided by Supabase
-Auth and verified per-request in ``security.supabase_auth`` /
-``security.rbac.get_current_user``. NEXUS stores no passwords and issues no
-login tokens. What remains is the audit write used across the API.
+"""Audit helper for the platform: one row per action, with the signed-in
+user who did it. Accounts and sign-in live in ``account_service``.
 """
 
 from __future__ import annotations
@@ -22,8 +18,7 @@ def record_audit(db, current: CurrentUser | None, action: str,
                  metadata: dict | None = None) -> None:
     """Append a row to the platform audit table (best effort).
 
-    The actor is the real authenticated NEXUS user resolved from the verified
-    Supabase identity — never a value supplied by the client.
+    The actor is the signed-in user — never a value supplied by the client.
     """
     try:
         db.add(AuditLog(

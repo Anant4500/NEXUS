@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nexus",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", ".\\start.bat", "--no-browser"],
+      "port": 5173
+    }
+  ]
+}

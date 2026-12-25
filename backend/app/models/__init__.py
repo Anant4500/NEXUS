@@ -7,7 +7,7 @@ from .models import (AuditLog, Base, Case, CaseAnalysisRun, CaseProcessingJob,
                      EntityMatchSuggestion, Evidence, EvidenceClaim,
                      GraphFinding, Hypothesis,
                      InvestigationHypothesis, InvestigationGap, Location, Relationship,
-                     RelationshipCandidate, Simulation, TimelineEvent, User)
+                     RelationshipCandidate, Simulation, TimelineEvent, User, UserSession)
 
 __all__ = [
     "AuditLog", "Base", "Case", "CaseAnalysisRun", "CaseProcessingJob",

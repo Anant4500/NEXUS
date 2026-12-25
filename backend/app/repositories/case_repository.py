@@ -38,11 +38,20 @@ def get_case(db: Session, case_id: int) -> Case | None:
     return db.scalars(q).first()
 
 
+def next_case_number(db: Session) -> str:
+    """The next CASE-<year>-<number> for the current year."""
+    prefix = f"CASE-{datetime.now():%Y}-"
+    taken = db.scalars(select(Case.case_number).where(Case.case_number.startswith(prefix)))
+    numbers = [int(n[len(prefix):]) for n in taken if n[len(prefix):].isdigit()]
+    return f"{prefix}{max(numbers, default=0) + 1:03d}"
+
+
 def create_case(db: Session, *, case_number: str, title: str,
                 description: str | None, status: str, priority: str,
                 user: User | None) -> Case:
     case = Case(case_number=case_number.upper(), title=title, description=description,
-                status=status, priority=priority, created_by=user.id if user else None)
+                status=status, priority=priority, created_by=user.id if user else None,
+                is_synthetic=False)   # only the seeded demonstration cases are
     db.add(case)
     db.commit()
     db.refresh(case)

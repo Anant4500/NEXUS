@@ -4,31 +4,28 @@ RUNS ONLY AGAINST THE LOCAL DEVELOPMENT DATABASE. Everything it writes is
 labeled synthetic. The seed is idempotent — re-running it never duplicates
 rows (it checks for the sentinel case numbers first).
 
-Authentication identities are **not** seeded here. NEXUS uses Supabase Auth
-for login; real users are provisioned in Supabase and mapped to a NEXUS
-user/role server-side (see README). The seed only writes *synthetic
-investigation data*, which is kept separate from authentication identities:
+No login accounts are seeded. The only user created here is a data owner with
+no password, so nobody can sign in as it; it keeps the synthetic cases
+attributed. Real accounts are made with ``python -m app.manage`` or by an
+administrator, and test accounts with ``python -m app.manage demo-users``.
 
-1. **Synthetic-data owner** — a single, clearly-labelled, non-authenticatable
-   NEXUS user (no Supabase identity, so it can never log in) that owns the
-   seeded synthetic cases. This keeps the synthetic investigation data
-   intact and attributed, without any demo login accounts.
+What is written:
 
-2. **Spec dataset** — the small demonstration case set (Aarav Mehta,
+1. **Spec dataset** — the small demonstration case set (Aarav Mehta,
    Rohan Deshmukh, Kabir Shah, Neha Patil, Vikram Rao; vehicles MH12AB1234,
    MH14CD5678; locations Pune Central / Industrial Area / Station Road /
    Airport Road; cases CASE-2026-001..003) with documents, entities,
    relationships, evidence, timeline, hypotheses, contradictions, gaps and
    a baseline simulation.
 
-3. **Operation Meridian import** — the existing analysis corpus
+2. **Operation Meridian import** — the existing analysis corpus
    (data/raw, the seeded pipeline) projected into the relational model:
    graph nodes → entities, edges → relationships, source documents →
    documents + evidence + timeline events, engine contradictions and
    high-severity findings → contradictions/hypotheses, plus genuinely
    computed investigation gaps (CDR quiet window, unchecked subjects).
 
-Part 3 reuses the real pipeline (`app.graph.build.build_graph`) — no
+Part 2 reuses the real pipeline (`app.graph.build.build_graph`) — no
 hand-copied facts.
 """
 
@@ -55,10 +52,8 @@ RAW = os.path.join(ROOT, "data", "raw")
 
 SYNTHETIC = "[SYNTHETIC DEMONSTRATION DATA] "
 
-# The single owner of seeded synthetic investigation data. It has NO
-# Supabase identity (supabase_id is NULL), so it can never authenticate —
-# it exists only to keep the synthetic data attributed without any demo
-# login accounts. Role is deliberately not ADMIN.
+# The single owner of seeded synthetic investigation data. It has no
+# password, so nobody can sign in as it. Role is deliberately not ADMIN.
 SYNTHETIC_OWNER_EMAIL = "synthetic-data@nexus.local"
 SYNTHETIC_OWNER_NAME = "Synthetic Data Seed"
 
@@ -85,15 +80,14 @@ def _parse_ts(value: str | None) -> datetime | None:
 def seed_users(db: Session) -> list[User]:
     """Create (idempotently) the synthetic-data owner.
 
-    No authentication identities are seeded. The owner has no Supabase
-    identity and therefore can never log in; it only owns the synthetic
-    investigation data below.
+    No login accounts are seeded; the owner has no password and only owns
+    the synthetic investigation data below.
     """
     user = db.scalars(select(User).where(
         User.email == SYNTHETIC_OWNER_EMAIL)).first()
     if user is None:
         user = User(email=SYNTHETIC_OWNER_EMAIL, name=SYNTHETIC_OWNER_NAME,
-                    role="INVESTIGATOR", officer_id=None, supabase_id=None)
+                    role="INVESTIGATOR", officer_id=None)
         db.add(user)
         db.flush()
         logger.info("Seeded synthetic-data owner %s", SYNTHETIC_OWNER_EMAIL)
@@ -107,7 +101,7 @@ def get_synthetic_owner(db: Session) -> User:
         User.email == SYNTHETIC_OWNER_EMAIL)).first()
     if user is None:
         user = User(email=SYNTHETIC_OWNER_EMAIL, name=SYNTHETIC_OWNER_NAME,
-                    role="INVESTIGATOR", officer_id=None, supabase_id=None)
+                    role="INVESTIGATOR", officer_id=None)
         db.add(user)
         db.flush()
     return user

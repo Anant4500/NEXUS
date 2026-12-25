@@ -132,7 +132,7 @@ def _request_id_middleware():
 
 app.middleware("http")(_request_id_middleware())
 
-# Platform foundation API (JWT auth, cases, documents, …). Registered before
+# Platform foundation API (sign-in, cases, documents, …). Registered before
 # the SPA catch-all below, so /api/v1/* always wins over client-side routes.
 register_error_handlers(app)
 app.include_router(v1_api_router)

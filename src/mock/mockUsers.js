@@ -3,9 +3,8 @@
  * ─────────────────────────────────────────────────────────────────────────
  * Fictional staff used only as *data* by the standalone mock preview screens
  * (case leads, team members, "requested by"). These are not login accounts and
- * carry no credentials — authentication is Supabase Auth (see
- * `services/authService.js`), and the platform backend resolves the real
- * user. Never treat these records as identities.
+ * carry no credentials; the backend resolves the real signed-in user. Never
+ * treat these records as identities.
  * ─────────────────────────────────────────────────────────────────────────
  */
 

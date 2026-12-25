@@ -81,7 +81,7 @@ def _demo_current(db: Session):
     # owner (never to an authentication identity).
     from ..seed import get_synthetic_owner
     user = get_synthetic_owner(db)
-    return CurrentUser(user=user, payload=None)
+    return CurrentUser(user=user)
 
 
 def _accept_all_for_document(db: Session, doc, current) -> dict:

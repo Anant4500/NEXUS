@@ -7,8 +7,11 @@ extraction hooks, analytics) can grow here without touching HTTP code.
 
 from __future__ import annotations
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..core.errors import ApiError
+from ..models import Case, User
 from ..repositories import case_repository as repo
 from ..schemas.v1 import (CaseDetail, CaseListItem, CrossCaseLink)
 
@@ -27,6 +30,22 @@ def list_cases_out(db: Session, only_ids: list[int] | None = None) -> list[CaseL
             latest_event_at=repo.latest_event_at(case),
         ))
     return out
+
+
+def open_case(db: Session, *, case_number: str | None, title: str,
+              description: str | None, status: str, priority: str, user: User) -> Case:
+    """Create a case, choosing the number when none is given."""
+    # Two people opening a case at the same moment can pick the same number;
+    # the database refuses the second, which then takes the next one.
+    for _ in range(1 if case_number else 10):
+        number = case_number or repo.next_case_number(db)
+        try:
+            return repo.create_case(db, case_number=number, title=title,
+                                    description=description, status=status,
+                                    priority=priority, user=user)
+        except IntegrityError:
+            db.rollback()
+    raise ApiError("CASE_EXISTS", f"Case number {number.upper()} is already taken.", 409)
 
 
 def get_case_detail(db: Session, case_id: int,

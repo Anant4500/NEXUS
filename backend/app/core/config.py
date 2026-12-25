@@ -1,14 +1,11 @@
 """Platform configuration.
 
 All settings come from environment variables (or `backend/.env` in
-development). Nothing sensitive is hardcoded: the Supabase keys and the
-database credentials must be provided by the environment, and the
-repository ships with `.env.example` as the template.
+development). Nothing sensitive is hardcoded; `.env.example` lists every
+setting.
 
-Authentication: NEXUS uses **Supabase Auth** for identity. The backend does
-not store passwords or issue its own login tokens — it verifies the
-Supabase-issued access token (a JWT) on each request, resolves the Supabase
-user UUID to the NEXUS user, and applies NEXUS RBAC from the database.
+Sign-in is built in: passwords are stored as bcrypt hashes and sessions as
+database rows, so no secret has to be configured for it.
 
 Data: by default the database and every uploaded file live in one local
 folder (``backend/local_data``). ``DATABASE_URL`` can point at a PostgreSQL
@@ -56,18 +53,11 @@ class Settings(BaseSettings):
     #   postgresql+psycopg://user:password@host:5432/nexus
     database_url: str = ""
 
-    # -- Supabase project (login only; replaced by built-in login in step 3) --
-    supabase_url: str = ""
-
-    # -- Supabase Auth (token verification) ---------------------------------
-    # NEXUS verifies Supabase-issued access tokens; it does not issue its own.
-    #   * Asymmetric projects (RS256/ES256, the recommended default): the
-    #     public keys are fetched from <SUPABASE_URL>/auth/v1/.well-known/
-    #     jwks.json — no secret is needed here.
-    #   * Legacy HS256 projects: set SUPABASE_JWT_SECRET to the project's JWT
-    #     secret (Project Settings → JWT) so the backend can verify tokens
-    #     locally. The algorithm is auto-detected from each token's header.
-    supabase_jwt_secret: str = ""         # only required for HS256 (legacy) projects
+    # -- sign-in -------------------------------------------------------------
+    session_hours: float = 12             # how long a sign-in lasts
+    # Lets people ask for an account on the sign-in page. A request still
+    # needs an administrator's approval. False => only admins create accounts.
+    allow_signup: bool = True
 
     # -- LLM (prepared, not required) ---------------------------------------
     # Empty llm_provider => deterministic rule-based extraction only. When a
@@ -152,11 +142,6 @@ class Settings(BaseSettings):
         if not self.storage_root:
             self.storage_root = os.path.join(self.data_dir, "files")
         return self
-
-    @property
-    def supabase_auth_issuer(self) -> str:
-        """The expected ``iss`` claim of a Supabase access token."""
-        return self.supabase_url.rstrip("/") + "/auth/v1"
 
     @property
     def gemini_configured(self) -> bool:

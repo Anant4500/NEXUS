@@ -172,7 +172,7 @@ def export_graph(case_graph, store: GraphStore) -> dict:
 
 def describe_backends() -> dict:
     return {
-        "active": "networkx (in-process, over Supabase/Postgres relational data)",
+        "active": "networkx (in-process, over the relational data)",
         "reason": ("graph intelligence is computed in-process with NetworkX; "
                    "there is no graph database to install or run"),
         "available_exports": ["cypher", "json"],

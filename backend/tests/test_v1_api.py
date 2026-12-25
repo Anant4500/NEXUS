@@ -1,11 +1,7 @@
 """Tests for the v1 platform API (health, auth, cases).
 
-These run against the development PostgreSQL (DATABASE_URL in backend/.env).
-Authentication is Supabase Auth: the shared conftest mints HS256 Supabase
-tokens for a fixed user per role. The `client` and role fixtures
-(`investigator`, `analyst`, `supervisor`, `admin`) come from conftest. The
-analysis tests in this directory run independently; both suites share one
-session-scoped app so the pipeline is built once.
+The `client` and role fixtures (`investigator`, `analyst`, `supervisor`,
+`admin`) come from conftest. Signing in is covered by `test_auth.py`.
 """
 
 import os
@@ -18,7 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from app.core.database import SessionLocal  # noqa: E402
-from auth_helpers import ROLE_IDENTITIES, bearer, mint_supabase_token  # noqa: E402
+from auth_helpers import ROLE_IDENTITIES  # noqa: E402
 
 
 # --------------------------------------------------------------------- health
@@ -44,42 +40,10 @@ class TestHealth:
 # ----------------------------------------------------------------------- auth
 
 class TestAuth:
-    def test_login_endpoint_removed(self, client):
-        # NEXUS no longer issues its own login tokens — authentication is
-        # Supabase Auth, so the credential login endpoint must be gone.
-        r = client.post("/api/v1/auth/login",
-                        json={"email": "a@b.c", "password": "whatever"})
-        assert r.status_code in (404, 405)
-
     def test_me_without_token(self, client):
         r = client.get("/api/v1/auth/me")
         assert r.status_code == 401
         assert r.json()["error"]["code"] == "UNAUTHENTICATED"
-
-    def test_me_with_garbage_token(self, client):
-        r = client.get("/api/v1/auth/me",
-                       headers={"Authorization": "Bearer not.a.jwt"})
-        assert r.status_code == 401
-        assert r.json()["error"]["code"] == "UNAUTHENTICATED"
-
-    def test_me_with_wrong_secret_token_rejected(self, client):
-        # Signed with a different secret: the signature does not verify.
-        token = mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR"]["sub"],
-                                    secret="a-different-secret")
-        assert client.get("/api/v1/auth/me",
-                          headers=bearer(token)).status_code == 401
-
-    def test_me_with_wrong_issuer_token_rejected(self, client):
-        token = mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR"]["sub"],
-                                    issuer="https://evil.example/auth/v1")
-        assert client.get("/api/v1/auth/me",
-                          headers=bearer(token)).status_code == 401
-
-    def test_me_with_expired_token_rejected(self, client):
-        token = mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR"]["sub"],
-                                    ttl_seconds=-10)
-        assert client.get("/api/v1/auth/me",
-                          headers=bearer(token)).status_code == 401
 
     def test_me_with_valid_token_returns_db_role(self, client, investigator):
         r = client.get("/api/v1/auth/me", headers=investigator)
@@ -87,24 +51,6 @@ class TestAuth:
         assert r.json()["email"] == ROLE_IDENTITIES["INVESTIGATOR"]["email"]
         # The role is the NEXUS role from the database.
         assert r.json()["role"] == "INVESTIGATOR"
-
-    def test_token_role_claim_has_no_effect(self, client):
-        # A token that CLAIMS role=ADMIN but whose sub is the ANALYST test
-        # user must resolve to the DB role (ANALYST), not the claimed role —
-        # a client cannot escalate by tampering with the token.
-        token = mint_supabase_token(ROLE_IDENTITIES["ANALYST"]["sub"], role="ADMIN")
-        r = client.get("/api/v1/auth/me", headers=bearer(token))
-        assert r.status_code == 200
-        assert r.json()["role"] == "ANALYST"
-        # ...and it must not gain supervisor rights.
-        assert client.get("/api/v1/users",
-                          headers=bearer(token)).status_code == 403
-
-    def test_unknown_supabase_identity_rejected(self, client):
-        # A validly-signed token for a Supabase UUID with no NEXUS profile.
-        token = mint_supabase_token("00000000-0000-4000-8000-000000000000")
-        assert client.get("/api/v1/auth/me",
-                          headers=bearer(token)).status_code == 401
 
     def test_users_requires_supervisor(self, client, investigator, supervisor, admin):
         assert client.get("/api/v1/users", headers=investigator).status_code == 403
@@ -125,6 +71,8 @@ class TestCases:
         numbers = {c["case_number"] for c in r.json()}
         assert {"CASE-2026-001", "CASE-2026-002", "CASE-2026-003"} <= numbers
         for item in r.json():
+            if not item["case_number"].startswith(("CASE-2026-0", "CASE-DEMO")):
+                continue   # made by another test
             assert item["is_synthetic"] is True
             # the stage-4 smoke-verification demo case is intentionally
             # empty (INSUFFICIENT_CONFIRMED_DATA demonstration)
@@ -164,6 +112,18 @@ class TestCases:
         r = client.post("/api/v1/cases", headers=investigator,
                         json={"case_number": "bad number", "title": "x" * 5})
         assert r.status_code == 422
+
+    def test_case_number_is_chosen_when_not_given(self, client, investigator):
+        """What the New case form sends. Two in a row get different numbers."""
+        made = []
+        for _ in range(2):
+            r = client.post("/api/v1/cases", headers=investigator,
+                            json={"title": "Numbered automatically", "description": None})
+            assert r.status_code == 201, r.text
+            made.append(r.json())
+        first, second = (int(c["case_number"].rsplit("-", 1)[1]) for c in made)
+        assert second == first + 1
+        assert made[0]["is_synthetic"] is False   # a real case, not demo data
 
     def test_create_case_as_analyst_forbidden(self, client, analyst):
         r = client.post("/api/v1/cases", headers=analyst, json={

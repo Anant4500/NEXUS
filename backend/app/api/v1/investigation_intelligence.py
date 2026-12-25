@@ -1,6 +1,6 @@
 """Investigation intelligence API (stage 4).
 
-Routes (JWT-authenticated, case-scoped, audited):
+Routes (signed-in users, case-scoped, audited):
 
     POST /cases/{case_id}/investigation/analyze       full analysis (INVESTIGATOR+)
     GET  /cases/{case_id}/investigation/status        not-analyzed/analyzing/up-to-date/stale/insufficient

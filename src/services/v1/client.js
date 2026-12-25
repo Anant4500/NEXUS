@@ -2,9 +2,8 @@
  * Centralized HTTP client for the platform API (/api/v1).
  *
  * One axios instance for the whole v1 surface:
- *  - attaches the Supabase access token on every request;
- *  - on a 401, retries once with a freshly read (auto-refreshed) token, and if
- *    that still fails, signs out and redirects to /login;
+ *  - the browser sends the session cookie by itself;
+ *  - when the session has ended, the app is told and shows the sign-in page;
  *  - normalizes transport failures so UI code can distinguish "backend not
  *    running" from "not allowed" from "validation".
  *
@@ -12,7 +11,7 @@
  * live-backed by design, exactly like the analysis section.
  */
 import axios from 'axios';
-import { getAccessToken } from '@/lib/supabase';
+import { reportIfSignedOut } from '@/lib/session';
 
 export const V1_BASE_URL = '/api/v1';
 
@@ -66,39 +65,10 @@ function toV1Error(error) {
 
 const client = axios.create({ baseURL: V1_BASE_URL, timeout: 20000 });
 
-client.interceptors.request.use(async (config) => {
-  const token = await getAccessToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-
 client.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const original = error?.config;
-    const status = error?.response?.status;
-
-    // A 401: the token may have expired. Re-read the (auto-refreshed) Supabase
-    // token and retry the original request once.
-    if (status === 401 && original && !original._retried) {
-      original._retried = true;
-      const token = await getAccessToken();
-      if (token) {
-        original.headers = { ...original.headers, Authorization: `Bearer ${token}` };
-        return client(original);
-      }
-    }
-
-    // Still unauthenticated after retry: redirect to /login if needed without destroying Supabase session.
-    if (status === 401) {
-      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/signup')) {
-        window.location.assign('/login');
-      }
-    }
-
+  (error) => {
+    reportIfSignedOut(error);
     return Promise.reject(toV1Error(error));
   }
 );

@@ -6,11 +6,9 @@ resolution, so it is built once per session and shared. Every test treats it as
 read-only — a test that mutated it would silently change the others, and the
 engine's own contract is that it never writes to the graph.
 
-Authentication is Supabase Auth. These fixtures verify tokens the way the app
-does, offline: they mint HS256 Supabase-format access tokens (signed with the
-configured test secret) for a fixed set of NEXUS users, one per role. The
-token's ``sub`` is a stable UUID per role; the NEXUS role is always read from
-the database, never from the token.
+The role fixtures (`investigator`, `admin`, ...) are request headers for one
+fixed user per role, each with a real session. The role is always read from
+the database.
 """
 
 import atexit
@@ -18,7 +16,6 @@ import os
 import shutil
 import sys
 import tempfile
-import uuid
 
 import pytest
 
@@ -49,16 +46,12 @@ os.environ["STORAGE_ROOT"] = ""
 os.environ["LLM_PROVIDER"] = ""
 os.environ["GEMINI_API_KEY"] = ""
 
-# Tokens are verified offline against a fixed fake project.
-os.environ["SUPABASE_URL"] = "http://supabase.test"
-os.environ["SUPABASE_JWT_SECRET"] = "test-only-secret-that-is-long-enough-for-hs256"
-
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from app.graph.build import build_graph                # noqa: E402
 from app.intelligence.contradiction_engine import ContradictionEngine  # noqa: E402
-from auth_helpers import ROLE_IDENTITIES, mint_supabase_token, bearer  # noqa: E402
+from auth_helpers import ROLE_IDENTITIES, headers_for  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -83,13 +76,8 @@ def _isolate_provider_and_settings():
 
 
 @pytest.fixture(scope="session")
-def _supabase_test_users():
-    """Ensure the fixed NEXUS users (one per role) exist with their UUIDs.
-
-    Creates them if missing; if a row with the same email already exists it is
-    aligned to the expected role/UUID so the fixtures stay idempotent across
-    reruns.
-    """
+def _test_users():
+    """Ensure the fixed users (one per role) exist."""
     from sqlalchemy import select
 
     from app.core.database import SessionLocal, db_ready, init_database
@@ -103,11 +91,9 @@ def _supabase_test_users():
                 User.email == ident["email"])).first()
             if user is None:
                 db.add(User(email=ident["email"], name=f"Test {label.title()}",
-                            role=ident["role"], officer_id=None,
-                            supabase_id=uuid.UUID(ident["sub"])))
+                            role=ident["role"], officer_id=None))
             else:
                 user.role = ident["role"]
-                user.supabase_id = uuid.UUID(ident["sub"])
                 user.is_active = True
         db.commit()
     finally:
@@ -115,7 +101,7 @@ def _supabase_test_users():
 
 
 @pytest.fixture(scope="session")
-def _client(_supabase_test_users):
+def _client(_test_users):
     """One TestClient for the whole session; startup (DB init + seed) runs once."""
     from fastapi.testclient import TestClient
 
@@ -139,19 +125,19 @@ def client(_client):
 
 
 @pytest.fixture(scope="session")
-def analyst(_supabase_test_users):
-    return bearer(mint_supabase_token(ROLE_IDENTITIES["ANALYST"]["sub"]))
+def analyst(_test_users):
+    return headers_for("ANALYST")
 
 
 @pytest.fixture(scope="session")
-def investigator(_supabase_test_users):
-    return bearer(mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR"]["sub"]))
+def investigator(_test_users):
+    return headers_for("INVESTIGATOR")
 
 
 @pytest.fixture(scope="session")
-def investigator_b(_supabase_test_users):
+def investigator_b(_test_users):
     """A second investigator (distinct identity, same role) for isolation tests."""
-    return bearer(mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR_B"]["sub"]))
+    return headers_for("INVESTIGATOR_B")
 
 
 @pytest.fixture(scope="session")
@@ -159,19 +145,19 @@ def auth(investigator):
     """Alias for `investigator` — the primary non-admin test identity.
 
     Several test modules name the investigator headers `auth`; this keeps them
-    working against the shared Supabase-token fixtures without local fixtures.
+    working against the shared fixtures without local fixtures.
     """
     return investigator
 
 
 @pytest.fixture(scope="session")
-def supervisor(_supabase_test_users):
-    return bearer(mint_supabase_token(ROLE_IDENTITIES["SUPERVISOR"]["sub"]))
+def supervisor(_test_users):
+    return headers_for("SUPERVISOR")
 
 
 @pytest.fixture(scope="session")
-def admin(_supabase_test_users):
-    return bearer(mint_supabase_token(ROLE_IDENTITIES["ADMIN"]["sub"]))
+def admin(_test_users):
+    return headers_for("ADMIN")
 
 
 # ------------------------------------------------------------- graph fixtures

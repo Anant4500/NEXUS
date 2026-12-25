@@ -253,7 +253,7 @@ class TestRenderAnswer:
 # =============================================================================
 # 4. E2E — ask in MR/HI/UR, get that language back with the same citations
 # =============================================================================
-# `client` and `auth` come from conftest (Supabase tokens).
+# `client` and `auth` come from conftest.
 
 
 def _ask(client, auth, case_id: int, question: str) -> dict:

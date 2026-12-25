@@ -57,18 +57,9 @@ def list_cases(limit: int | None = LIMIT_QUERY, offset: int | None = OFFSET_QUER
              summary="Open a new case (INVESTIGATOR+)")
 def create_case(body: CaseCreate, db: Session = Depends(get_db_checked),
                 current: CurrentUser = Depends(require_roles("INVESTIGATOR"))) -> CaseListItem:
-    from sqlalchemy import select
-
-    from ...models import Case
-
-    exists = db.scalars(select(Case).where(Case.case_number == body.case_number.upper())).first()
-    if exists:
-        from ...core.errors import ApiError
-
-        raise ApiError("CASE_EXISTS", f"Case number {body.case_number.upper()} is already taken.", 409)
-    case = repo.create_case(db, case_number=body.case_number, title=body.title,
-                            description=body.description, status=body.status,
-                            priority=body.priority, user=current.user)
+    case = case_service.open_case(db, case_number=body.case_number, title=body.title,
+                                  description=body.description, status=body.status,
+                                  priority=body.priority, user=current.user)
     record_audit(db, current, "CREATE_CASE", "case", str(case.id),
                  {"case_number": case.case_number})
     logger.info("Case %s created by %s", case.case_number, current.user.email)

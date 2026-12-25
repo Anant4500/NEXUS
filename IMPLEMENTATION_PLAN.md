@@ -1,6 +1,7 @@
 # NEXUS: Implementation Plan
 
 **Updated:** 25 December 2026
+**Goal:** build and test on this PC first, then put NEXUS live on the internet, where each investigation team works together.
 **Way of working:** one step at a time. Each step is finished, checked, saved and shown before the next one starts.
 
 ---
@@ -20,8 +21,9 @@ NEXUS is a shared workspace for criminal investigations.
 
 | Step | Today | Fixed in |
 |---|---|---|
-| Sign in and open the app | **Broken.** The Supabase project no longer exists | Steps 2 and 3 |
+| Sign in and open the app | **Works** since step 3 | Done |
 | Several investigators on one case | **Missing.** An investigator sees only cases they created | Step 4 |
+| Open a case | **Works** since step 3. It failed every time before | Done |
 | Upload evidence | Works for PDF, text, CSV and images. Excel is refused | Step 5 |
 | Read call and phone lists | **Mostly fails** (see below) | Step 5 |
 | Review what was found | Works, but large call lists create far too many items | Step 5 |
@@ -74,14 +76,20 @@ Your uncommitted changes are saved on a new branch, `local-first`. `main` is unc
 - Fixed a mistake in the demo data that linked vehicles to people instead of places.
 
 **Result:** the backend starts in about 5 seconds, connects to nothing outside this PC, and keeps its data after a restart.
-### Step 3: Login and one-click start
+### Step 3: Login and one-click start ✅ Done
 
-- Email and password accounts: sign up, log in, log out, change password.
-- The first account on a new installation becomes the admin.
-- Remove Supabase from the login pages and the code.
-- Add `start.bat`, which starts everything and opens the browser.
+Built for a public website from the start:
 
-**You will see:** double-click `start.bat`, create your account, and use the app.
+- Email and password login. Passwords are stored only as one-way hashes, and five wrong tries pause that email for 15 minutes.
+- **New accounts need an administrator's approval.** Asking for an account gives no access by itself.
+- **The first administrator is created on the server**, never by whoever signs up first.
+- A Users page: approve requests, set roles, issue temporary passwords, and switch accounts off, which signs the person out at once.
+- Signing out, sign-ins, failed tries and account changes are all recorded.
+- `start.bat` starts everything on this PC. Three demo users are in `backend/local_data/demo-logins.txt`; demo users cannot be created on the live site.
+- Supabase is gone from the app.
+- Fixed: nobody could create a case from the app. Case numbers are now filled in automatically.
+
+**Result:** checked in the browser: sign in, ask for an account, approve it, create a case, upload a call list and see it processed.
 
 ### Step 4: Case teams
 
@@ -90,7 +98,6 @@ Your uncommitted changes are saved on a new branch, `local-first`. `main` is unc
 - The case shows who uploaded each file and who accepted or rejected each item.
 - If two people review the same item at once, the second is told it is already decided.
 - People outside the team cannot see the case, its files, its search results or its links. This includes fixing the security bugs from the blueprint report.
-- Admins get a Users page for roles.
 
 **You will see:** two accounts working on one case, and a third account that cannot see it.
 
@@ -102,6 +109,7 @@ Your uncommitted changes are saved on a new branch, `local-first`. `main` is unc
 - **Excel files** (`.xlsx`) as well as CSV.
 - **Group repeated calls:** one link per pair of phones with the number of calls, first and last call, and total duration, instead of one item per row. Every original row stays available as evidence.
 - Add calls to the case timeline.
+- **Scanned documents and photos,** using Tesseract. NEXUS must first be taught where Windows installs it.
 - If a file's columns are not recognised, show them and let the user choose what each one means.
 - Raise the limit of 2,000 rows per file, which is too small for call records.
 
@@ -125,7 +133,7 @@ Your uncommitted changes are saved on a new branch, `local-first`. `main` is unc
 ### Step 8: Remaining screens
 
 - Make the separate Investigations area and network analysis screens open again, clearly labelled **Sample data**.
-- Check every menu item in both development and built mode.
+- Check every menu item in both development and built mode. The built version is what goes live, and it still has problems to fix: the page's theme script and the map backgrounds are blocked, and the network analysis screens get no data.
 
 ### Step 9: Full test
 
@@ -136,6 +144,17 @@ Your uncommitted changes are saved on a new branch, `local-first`. `main` is unc
 
 - Rewrite the README and setup files, remove old demo passwords, and update the blueprint report.
 
+### Step 11: Go live
+
+- Choose where to host NEXUS and its web address.
+- Use **PostgreSQL** on the live site instead of the SQLite file, so that many people can work at once. The app already supports both; the full test suite must first pass on PostgreSQL.
+- Turn on HTTPS, production settings and automatic daily backups of the database and the evidence files.
+- Install Tesseract with its language files on the server.
+- Leave demo users and demo cases out, and create your real administrator.
+- Check security once more on the live address before any real case goes in.
+
+**You will need:** an account with a hosting provider (this costs money each month) and a domain name.
+
 ---
 
 ## 4. Choices to confirm
@@ -144,7 +163,7 @@ Defaults are used unless you say otherwise. Each only matters when its step begi
 
 | Question | Default | Needed by |
 |---|---|---|
-| Will investigators use **different computers**? | The app runs on this PC only. An optional setting shares it on the local network | Step 3 |
+| Where will NEXUS be hosted? Must the data stay in India? | Decided together when we get there | Step 11 |
 | Who may add people to a case? | The case lead, supervisors and admins | Step 4 |
 | Can team members delete evidence? | Only the person who uploaded it, or the lead | Step 4 |
 | What do your call and phone lists look like? | Common telecom formats. **A sample header row from a real file would help**; the data itself is not needed | Step 5 |
@@ -153,6 +172,7 @@ Defaults are used unless you say otherwise. Each only matters when its step begi
 
 ## 5. Limits to know about
 
-- **Scanned documents** need a free program, Tesseract, which is not installed. PDFs with real text and all spreadsheet files work without it.
-- **SQLite** suits one PC or a small team on one network. A large team should move to PostgreSQL.
-- **Map backgrounds** need internet. Everything else works offline.
+- **Scanned documents** need Tesseract with the right language files. English is installed on this PC; Hindi, Marathi and Urdu are not yet.
+- **SQLite** is for building and testing on this PC. The live site will use PostgreSQL.
+- **Map backgrounds** need internet.
+- **Real case data** should not go into NEXUS before step 11 is finished. Investigators can still open documents from other people's cases until step 4 fixes it.

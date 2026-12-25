@@ -21,7 +21,7 @@ const PRIORITY_OPTIONS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
 function NewCaseModal({ onClose, onCreated }) {
   const toast = useToast();
-  const [form, setForm] = useState({ title: '', status: 'OPEN', priority: 'MEDIUM', description: '' });
+  const [form, setForm] = useState({ title: '', case_number: '', status: 'OPEN', priority: 'MEDIUM', description: '' });
   const [saving, setSaving] = useState(false);
 
   const submit = async (e) => {
@@ -31,6 +31,7 @@ function NewCaseModal({ onClose, onCreated }) {
     try {
       const created = await caseService.createCase({
         title: form.title.trim(),
+        case_number: form.case_number.trim().toUpperCase() || null,
         status: form.status,
         priority: form.priority,
         description: form.description.trim() || null,
@@ -38,7 +39,11 @@ function NewCaseModal({ onClose, onCreated }) {
       toast.success(`Case created — ${created.case_number}`);
       onCreated(created);
     } catch (err) {
-      toast.error(err.message || 'Could not create case.');
+      toast.error(
+        err.code === 'VALIDATION_ERROR'
+          ? 'Use a title of at least 3 letters, and a case number like CASE-2026-004.'
+          : err.message || 'Could not create case.'
+      );
     } finally {
       setSaving(false);
     }
@@ -55,6 +60,13 @@ function NewCaseModal({ onClose, onCreated }) {
             placeholder="e.g. Unauthorised vehicle movement — Pune ring road"
           />
         </Field>
+        <Input
+          label="Case number (optional)"
+          value={form.case_number}
+          onChange={(e) => setForm({ ...form, case_number: e.target.value })}
+          placeholder="CASE-2026-004"
+          hint="Leave empty to number it automatically."
+        />
         <div className="grid grid-cols-2 gap-4">
           <Field label="Status">
             <Select
@@ -167,7 +179,7 @@ export function CasesPage() {
     <div>
       <PageHeader
         title="Cases"
-        description="Every case file on the platform, live from PostgreSQL. Open a case for its entities, evidence, timeline and network."
+        description="The cases you can work on. Open one for its evidence, entities, timeline and network."
         actions={
           <Button icon={Plus} onClick={() => setCreating(true)}>
             New case

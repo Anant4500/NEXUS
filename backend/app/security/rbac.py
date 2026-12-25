@@ -7,30 +7,25 @@ Four roles, least privilege by default:
     SUPERVISOR    investigator rights + manage users
     ADMIN         everything
 
-Identity is provided by **Supabase Auth**. The dependency `get_current_user`
-verifies the Supabase access token on every request, resolves the Supabase
-user UUID to the NEXUS user, and reads the NEXUS role **from the database**
-(the token alone is not trusted to carry authority, and a client can never
-grant itself a role). The `require_roles` factory enforces the role matrix
+A request carries a session token (see ``sessions``). `get_current_user`
+looks the session up on every request and reads the role from the database,
+so nothing the client sends can grant a role, and switching an account off
+takes effect at once. The `require_roles` factory enforces the role matrix
 per route.
 """
 
 from __future__ import annotations
 
-import logging
-import uuid as _uuid
 from dataclasses import dataclass
 
-from fastapi import Depends, Header
-from sqlalchemy import select
+from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db, require_db
 from ..core.errors import forbidden, unauthenticated
 from ..models import User
-from .supabase_auth import verify_supabase_bearer
+from .sessions import find_session, token_from_request
 
-logger = logging.getLogger("nexus.rbac")
 _ROLES = {"ANALYST", "INVESTIGATOR", "SUPERVISOR", "ADMIN"}
 
 # Privilege ladder: a role can do what every lower role can do.
@@ -40,52 +35,15 @@ _LADDER = ["ANALYST", "INVESTIGATOR", "SUPERVISOR", "ADMIN"]
 @dataclass
 class CurrentUser:
     user: User
-    payload: dict    # the verified Supabase JWT claims
+    session_id: int | None = None   # None for work done by the system
 
 
-def get_current_user(
-    authorization: str | None = Header(default=None),
-    db: Session = Depends(get_db),
-) -> CurrentUser:
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> CurrentUser:
     require_db(db)
-    claims = verify_supabase_bearer(authorization)
-    sub_val = claims.get('sub')
-    try:
-        sub_uuid = _uuid.UUID(str(sub_val)) if sub_val else None
-    except (ValueError, TypeError):
-        sub_uuid = None
-    if sub_uuid is None:
+    session = find_session(db, token_from_request(request))
+    if session is None or not session.user.is_active:
         unauthenticated()
-    # DB lookup
-    user = db.scalars(select(User).where(User.supabase_id == sub_uuid)).first()
-    if user is None and claims.get("email"):
-        email = claims.get("email")
-        user = db.scalars(select(User).where(User.email == email)).first()
-        if user is not None:
-            user.supabase_id = sub_uuid
-            db.commit()
-            db.refresh(user)
-            logger.info("Linked existing user profile (%s) to Supabase UUID %s", email, sub_uuid)
-
-    if user is None and claims.get("email"):
-        email = claims.get("email")
-        user_meta = claims.get("user_metadata") or {}
-        name = user_meta.get("full_name") or user_meta.get("name") or (email.split("@")[0] if email else "Analyst")
-        user = User(
-            supabase_id=sub_uuid,
-            email=email,
-            name=name,
-            role="ANALYST",
-            is_active=True,
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        logger.info("Auto-provisioned NEXUS profile for Supabase UUID %s (%s) with role ANALYST", sub_uuid, email)
-
-    if user is None or not user.is_active:
-        unauthenticated()
-    return CurrentUser(user=user, payload=claims)
+    return CurrentUser(user=session.user, session_id=session.id)
 
 
 def _meets(user_role: str, required: set[str]) -> bool:

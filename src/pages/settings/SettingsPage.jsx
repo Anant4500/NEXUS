@@ -3,10 +3,10 @@ import { User, ShieldCheck, SlidersHorizontal, Database, Bell } from 'lucide-rea
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
-import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
 import { useTheme } from '@/context/ThemeContext';
 import { Badge } from '@/components/ui/Badge';
 import { useAuth } from '@/context/AuthContext';
@@ -56,13 +56,6 @@ export function SettingsPage() {
   const { theme: themeName } = useTheme();
 
   const [tab, setTab] = useState('profile');
-  const [profile, setProfile] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    role: user?.role || '',
-    unit: user?.unit || '',
-  });
-  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
   const [prefs, setPrefs] = useState(loadPrefs);
 
   const savePrefs = () => {
@@ -70,25 +63,11 @@ export function SettingsPage() {
     toast.success('Preferences saved', 'Applied to this device.');
   };
 
-  const handlePasswordSubmit = (e) => {
-    e.preventDefault();
-    if (!passwords.current || !passwords.next || !passwords.confirm) {
-      toast.warning('Fill in all password fields first.');
-      return;
-    }
-    if (passwords.next !== passwords.confirm) {
-      toast.warning('New passwords do not match.');
-      return;
-    }
-    setPasswords({ current: '', next: '', confirm: '' });
-    toast.info('Password changes need the identity service', 'Authentication is mocked in this frontend-only build.');
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Profile, security and workspace preferences. Changes are local to this demo build."
+        description="Your account, password and workspace preferences."
       />
 
       <Tabs
@@ -105,59 +84,30 @@ export function SettingsPage() {
 
       {tab === 'profile' && (
         <Card className="max-w-2xl">
-          <CardHeader title="Profile" subtitle="Visible to your unit once the identity service is connected." />
+          <CardHeader title="Profile" subtitle="An administrator can correct these details." />
           <CardBody>
-            <form
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                toast.info('Profile changes are local to the demo', 'Profile data will sync via the backend API.');
-              }}
-            >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input label="Full name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
-                <Input label="Email" type="email" value={profile.email} disabled hint="Managed by the identity service" />
-                <Input label="Role" value={profile.role} onChange={(e) => setProfile({ ...profile, role: e.target.value })} />
-                <Input label="Unit" value={profile.unit} onChange={(e) => setProfile({ ...profile, unit: e.target.value })} />
-              </div>
-              <Button type="submit">Save profile</Button>
-            </form>
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {[
+                ['Full name', user?.name],
+                ['Email', user?.email],
+                ['Role', user?.role],
+                ['Officer ID', user?.officer_id || 'Not set'],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="label-micro text-navy-500">{label}</dt>
+                  <dd className="mt-1 text-[13px] text-navy-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
           </CardBody>
         </Card>
       )}
 
       {tab === 'security' && (
         <Card className="max-w-2xl">
-          <CardHeader title="Change password" subtitle="Requires the backend identity service." />
+          <CardHeader title="Change password" subtitle="You will be signed out on every other device." />
           <CardBody>
-            <form className="space-y-4" onSubmit={handlePasswordSubmit}>
-              <Input
-                label="Current password"
-                type="password"
-                autoComplete="current-password"
-                value={passwords.current}
-                onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
-              />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="New password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={passwords.next}
-                  onChange={(e) => setPasswords({ ...passwords, next: e.target.value })}
-                />
-                <Input
-                  label="Confirm new password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={passwords.confirm}
-                  onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
-                />
-              </div>
-              <Button type="submit" variant="secondary">
-                Update password
-              </Button>
-            </form>
+            <ChangePasswordForm onChanged={() => toast.success('Password changed')} />
           </CardBody>
         </Card>
       )}
@@ -264,7 +214,7 @@ export function SettingsPage() {
               <p>
                 All screens read through the service layer (<code className="rounded bg-slate-100 px-1 font-mono text-[12px]">src/services</code>
                 ). In mock mode the services resolve fictional data with simulated latency; in API mode they call the REST backend
-                through a shared Axios client with session-token headers and normalised errors.
+                through a shared Axios client with normalised errors.
               </p>
               <p className="mt-2">To switch once the backend exists:</p>
               <pre className="mt-2 overflow-x-auto rounded-lg bg-navy-900 p-3.5 font-mono text-[12px] leading-relaxed text-teal-200">

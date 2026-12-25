@@ -1,7 +1,7 @@
 """Backend logging.
 
 Covers application startup, database connection and API errors.
-Deliberately never logs passwords, JWT tokens, API keys or request
+Deliberately never logs passwords, session tokens, API keys or request
 bodies that may contain credentials — only method, path, status and error
 codes.
 

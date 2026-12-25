@@ -15,11 +15,10 @@ labels each case accordingly and the docs state the same.
 
 from __future__ import annotations
 
-import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (JSON, Boolean, Float, ForeignKey, Integer,
-                        String, Text, Uuid)
+                        String, Text, false)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.database import Base, UtcDateTime
@@ -38,20 +37,44 @@ class User(Base):
     officer_id: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    # Stable identity: the Supabase Auth user UUID (auth.users.id). This is
-    # how a verified Supabase token maps to this NEXUS record. NULL means the
-    # row is not a Supabase-backed login identity (e.g. the synthetic-data
-    # seed owner) and can therefore never authenticate. NEXUS stores NO
-    # passwords — authentication is Supabase Auth.
-    supabase_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), unique=True, nullable=True, index=True)
+    # bcrypt hash. NULL means nobody can sign in as this user (e.g. the
+    # owner of the seeded demonstration cases).
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="INVESTIGATOR", nullable=False)
     # INVESTIGATOR | ANALYST | SUPERVISOR | ADMIN
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # NULL while a sign-up waits for an administrator.
+    approved_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+    @property
+    def status(self) -> str:
+        """ACTIVE, PENDING (never approved) or DISABLED."""
+        if self.is_active:
+            return "ACTIVE"
+        return "DISABLED" if self.approved_at else "PENDING"
 
     created_cases: Mapped[list["Case"]] = relationship(back_populates="creator")
     simulations: Mapped[list["Simulation"]] = relationship(back_populates="creator")
     audit_logs: Mapped[list["AuditLog"]] = relationship(back_populates="user")
+
+
+class UserSession(Base):
+    """One signed-in browser. Only the SHA-256 of its token is stored."""
+
+    __tablename__ = "user_session"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), index=True, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+    user: Mapped["User"] = relationship()
 
 
 # -------------------------------------------------------------------- cases

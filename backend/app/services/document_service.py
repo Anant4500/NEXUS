@@ -147,7 +147,7 @@ def _uploader_current(db: Session, doc: Document) -> CurrentUser | None:
     user = db.get(User, doc.uploaded_by)
     if user is None:
         return None
-    return CurrentUser(user=user, payload=None)
+    return CurrentUser(user=user)
 
 
 def _mark_failed(db: Session, doc: Document, message: str) -> None:

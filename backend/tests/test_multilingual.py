@@ -212,7 +212,7 @@ class TestMultilingualExtraction:
 
 
 # --------------------------------------------------------------------- API
-# `client` and `auth` come from conftest (Supabase tokens).
+# `client` and `auth` come from conftest.
 
 
 class TestMultilingualSearchAPI:

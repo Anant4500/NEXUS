@@ -68,7 +68,7 @@ export function DashboardPage() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = user?.name?.split(' ')[0] || '';
-  const greetingName = firstName.toLowerCase() === 'demo' ? 'Investigator' : firstName || 'Investigator';
+  const greetingName = firstName || 'Investigator';
 
   // Compute live intelligence aggregates from the real case repository
   const caseList = cases || [];
@@ -273,9 +273,9 @@ export function DashboardPage() {
                 <CardBody className="space-y-3">
                   <div className="flex items-center gap-3">
                     <Database className="h-4 w-4 shrink-0 text-navy-400" aria-hidden />
-                    <span className="flex-1 text-[13px] text-navy-600">Supabase PostgreSQL</span>
+                    <span className="flex-1 text-[13px] text-navy-600">Database</span>
                     <Badge variant={health?.database?.reachable ? 'success' : 'neutral'}>
-                      {health?.database?.reachable ? 'Connected' : 'Active'}
+                      {health?.database?.reachable ? 'Connected' : 'Not reachable'}
                     </Badge>
                   </div>
                   <div className="flex items-center gap-3">

@@ -39,7 +39,7 @@ RUN = time.strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6]
 
 
 # ------------------------------------------------------------------ fixtures
-# `client` and `auth` come from conftest (Supabase tokens).
+# `client` and `auth` come from conftest.
 
 
 def _new_case(client, headers, tag):
@@ -570,14 +570,6 @@ def test_alembic_existing_database_preserves_data():
 
 
 # ----------------------------------------------------------------- security
-
-def test_login_endpoint_removed(client):
-    """Credential login is gone: authentication is Supabase Auth, so the
-    backend has no /auth/login to rate-limit or brute-force."""
-    r = client.post("/api/v1/auth/login",
-                    json={"email": "a@b.c", "password": "whatever"})
-    assert r.status_code in (404, 405)
-
 
 def test_security_headers_present(client):
     r = client.get("/api/v1/health")

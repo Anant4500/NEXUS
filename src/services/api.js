@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getAccessToken } from '@/lib/supabase';
+import { reportIfSignedOut } from '@/lib/session';
 
 /**
  * Shared API plumbing.
@@ -9,8 +9,7 @@ import { getAccessToken } from '@/lib/supabase';
  *  - in API mode it would call `api` (Axios) with the same return shapes.
  *
  * Swap strategy: set VITE_USE_MOCK_API=false and VITE_API_BASE_URL — no UI changes.
- * Authentication is Supabase Auth: the interceptor attaches the Supabase
- * access token (the same identity the rest of the app uses).
+ * The browser sends the session cookie by itself.
  */
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -20,14 +19,6 @@ const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 20000,
   headers: { 'Content-Type': 'application/json' },
-});
-
-api.interceptors.request.use(async (config) => {
-  const token = await getAccessToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
 });
 
 /** Normalise transport errors into a predictable `{ status, message }` object. */
@@ -47,7 +38,10 @@ export function normalizeError(error) {
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => Promise.reject(normalizeError(error))
+  (error) => {
+    reportIfSignedOut(error);
+    return Promise.reject(normalizeError(error));
+  }
 );
 
 /** Simulated network latency for the mock layer. */

@@ -127,9 +127,11 @@ function SidebarBody({ collapsed, onNavigate }) {
     <div className="flex h-full flex-col">
       <nav className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4" aria-label="Primary">
         <div className="space-y-0.5">
-          {mainNav.map((item) => (
-            <NavItem key={item.to} {...item} collapsed={collapsed} onClick={onNavigate} />
-          ))}
+          {mainNav
+            .filter((item) => !item.roles || item.roles.includes(user?.role))
+            .map(({ roles: _roles, ...item }) => (
+              <NavItem key={item.to} {...item} collapsed={collapsed} onClick={onNavigate} />
+            ))}
         </div>
 
         {/* Creating a case is the one action that belongs in primary nav. */}

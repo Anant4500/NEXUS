@@ -1,6 +1,6 @@
 """Copilot API (stage 5).
 
-Routes (JWT-authenticated, case-scoped, audited):
+Routes (signed-in users, case-scoped, audited):
 
     GET  /copilot                                   platform capability statement
     GET  /cases/{case_id}/copilot/status            provider status (honest)

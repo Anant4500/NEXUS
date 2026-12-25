@@ -12,7 +12,7 @@ export function UserMenu() {
 
   const handleLogout = async () => {
     await logout();
-    toast.info('Signed out', 'Your demo session was cleared.');
+    toast.info('Signed out');
   };
 
   return (

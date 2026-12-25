@@ -16,7 +16,7 @@ function detectRouter() {
 import { ThemeProvider } from '@/context/ThemeContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
-import { ProtectedRoute, PublicOnlyRoute } from '@/router/guards';
+import { ProtectedRoute, PublicOnlyRoute, RoleRoute } from '@/router/guards';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/pages/LoginPage';
 import { SignupPage } from '@/pages/SignupPage';
@@ -64,6 +64,7 @@ import { PipelinePage } from '@/pages/analysis/PipelinePage';
 import { ConflictsPage } from '@/pages/analysis/ConflictsPage';
 import { AskPage } from '@/pages/analysis/AskPage';
 import { SystemPage } from '@/pages/analysis/SystemPage';
+import { UsersPage } from '@/pages/UsersPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -159,6 +160,14 @@ export default function App() {
                     <Route path="system" element={<SystemPage />} />
                   </Route>
                 </Route>
+                <Route
+                  path="/users"
+                  element={
+                    <RoleRoute roles={['SUPERVISOR', 'ADMIN']}>
+                      <UsersPage />
+                    </RoleRoute>
+                  }
+                />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>
 

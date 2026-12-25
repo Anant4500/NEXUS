@@ -12,14 +12,16 @@ import {
   Lightbulb,
   ClipboardList,
   Layers,
+  Users,
 } from 'lucide-react';
 
-/** Primary, always-visible navigation. */
+/** Primary navigation. Items with `roles` are shown only to those roles. */
 export const mainNav = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/cases', label: 'Cases', icon: FolderKanban, end: true },
   { to: '/investigations', label: 'Investigations', icon: Briefcase, end: false },
   { to: '/copilot', label: 'Copilot', icon: Bot, end: true },
+  { to: '/users', label: 'Users', icon: Users, end: true, roles: ['SUPERVISOR', 'ADMIN'] },
 ];
 
 /** Sub-navigation shown while an analysis investigation is open. */
@@ -85,6 +87,7 @@ export function getPageContext(pathname) {
   if (pathname.startsWith('/cases')) return { title: 'Cases' };
   if (pathname.startsWith('/investigations')) return { title: 'Investigations' };
   if (pathname.startsWith('/copilot')) return { title: 'Copilot' };
+  if (pathname.startsWith('/users')) return { title: 'Users' };
   if (pathname.startsWith('/settings')) return { title: 'Settings' };
   return { title: 'NEXUS' };
 }

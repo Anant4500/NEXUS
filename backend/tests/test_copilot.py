@@ -33,7 +33,7 @@ RUN = time.strftime("%Y%m%d-%H%M%S")
 # Deshmukh, …) — stable fixtures for parser/provider assertions.
 CASE_ID = 1
 
-# `client`, `auth` and `analyst` come from conftest (Supabase tokens).
+# `client`, `auth` and `analyst` come from conftest.
 
 
 @pytest.fixture(scope="module")

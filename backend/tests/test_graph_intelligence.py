@@ -354,7 +354,7 @@ class TestMetrics:
 
 
 # ===================================================== PART B: API (live PG)
-# `client`, `investigator` and `analyst` come from conftest (Supabase tokens).
+# `client`, `investigator` and `analyst` come from conftest.
 
 
 def _case_id_by_number(client, headers, number):
@@ -727,9 +727,9 @@ class TestAnalysisEndpoints:
 
 
 class TestLegacyNotBroken:
-    def test_legacy_endpoints_still_work(self, client):
+    def test_legacy_endpoints_still_work(self, client, investigator):
         for path in ("/api/stats", "/api/graph", "/api/findings", "/legacy"):
-            r = client.get(path)
+            r = client.get(path, headers=investigator)
             assert r.status_code == 200, f"{path} -> {r.status_code}"
 
     def test_existing_case_endpoints_still_work(self, client, investigator, case1):

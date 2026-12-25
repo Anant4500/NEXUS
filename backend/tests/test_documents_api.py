@@ -21,8 +21,7 @@ FIXTURES = os.path.abspath(os.path.join(
 RUN = time.strftime("%Y%m%d-%H%M%S")
 CASE_ID = 1  # seeded CASE-2026-001 with confirmed entities
 
-# `client`, `auth`, `analyst` and `supervisor` come from conftest (Supabase
-# tokens).
+# `client`, `auth`, `analyst` and `supervisor` come from conftest.
 
 
 def _marked_text(tag: str = "") -> str:

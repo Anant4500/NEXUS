@@ -11,9 +11,10 @@ export default defineConfig({
     },
   },
   server: {
-    host: true,
+    // Only this computer can open the development server.
+    host: 'localhost',
     port: 5173,
-    allowedHosts: true,
+    strictPort: true,
     proxy: {
       // Platform API (FastAPI, see backend/): auth, cases, copilot — all
       // under /api/v1 on the backend, proxied straight through.

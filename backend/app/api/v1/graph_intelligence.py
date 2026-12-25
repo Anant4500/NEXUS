@@ -1,6 +1,6 @@
 """Graph intelligence API (stage 3).
 
-Routes (all JWT-authenticated; role floor ANALYST = every authenticated
+Routes (signed-in users; role floor ANALYST = every authenticated
 role can view, run and review — matching the stage-3 access matrix):
 
     POST /cases/{case_id}/graph/analyze      run engine + persist findings

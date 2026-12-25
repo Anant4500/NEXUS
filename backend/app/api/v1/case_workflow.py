@@ -1,7 +1,7 @@
 """Case-workflow API (stage 6 + stage 7) — the ONE surface the case
 workspace uses.
 
-Routes (JWT-authenticated, case-scoped, audited):
+Routes (signed-in users, case-scoped, audited):
 
     POST /cases/{case_id}/process             case processing job (INVESTIGATOR+)
     POST /cases/{case_id}/analysis/run        run all intelligence (INVESTIGATOR+)

@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 
 RUN = time.strftime("%Y%m%d-%H%M%S")
-# `client`, `auth` and `analyst` come from conftest (Supabase tokens).
+# `client`, `auth` and `analyst` come from conftest.
 
 # Synthetic demonstration data — the same fictional corpus names the
 # platform's reproducible gazetteer knows (no real persons).

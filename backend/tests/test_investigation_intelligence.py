@@ -488,7 +488,7 @@ class TestEvidenceImpact:
 
 
 # ================================================================== part B
-# `client`, `investigator` and `analyst` come from conftest (Supabase tokens).
+# `client`, `investigator` and `analyst` come from conftest.
 
 
 def _case_id_by_number(client, headers, number):

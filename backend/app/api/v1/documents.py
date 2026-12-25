@@ -1,6 +1,6 @@
 """Document intake, processing and review API (stage 2).
 
-Routes (all JWT-authenticated; role floors via the existing ladder):
+Routes (signed-in users; role floors via the existing ladder):
 
     POST   /cases/{case_id}/documents                 upload (multipart)
     GET    /documents/{document_id}                   detail + summary

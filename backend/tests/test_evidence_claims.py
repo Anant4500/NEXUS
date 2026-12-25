@@ -182,7 +182,7 @@ class TestStage4DataClaims:
 
 
 # ==================================================================== E2E
-# `client` and `auth` come from conftest (Supabase tokens).
+# `client` and `auth` come from conftest.
 
 
 def _upload(client, headers, case_id, filename, text):

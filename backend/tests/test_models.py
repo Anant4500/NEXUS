@@ -13,12 +13,11 @@ from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import uuid
-
 from app.core.database import Base  # noqa: E402
 from app.models import (Case, Contradiction, Document, Entity, Evidence,  # noqa: E402
                         Hypothesis, InvestigationGap, Location,
                         Relationship, Simulation, TimelineEvent, User)
+from app.models.models import utcnow  # noqa: E402
 
 
 @pytest.fixture()
@@ -30,25 +29,20 @@ def db():
         yield session
 
 
-def test_user_supabase_id_identity(db):
-    sub_id = uuid.uuid4()
+def test_user_status(db):
     user = User(email="investigator@unit.gov.in", name="R. Patil",
-                role="INVESTIGATOR", officer_id="IND-4421", supabase_id=sub_id)
+                role="INVESTIGATOR", officer_id="IND-4421", is_active=False)
     db.add(user)
     db.commit()
-
-    saved = db.scalars(select(User).where(User.supabase_id == sub_id)).first()
-    assert saved is not None
-    assert saved.email == "investigator@unit.gov.in"
-    assert saved.role == "INVESTIGATOR"
-    assert saved.supabase_id == sub_id
-    assert saved.is_active is True
+    assert user.status == "PENDING"
+    user.is_active, user.approved_at = True, utcnow()
+    assert user.status == "ACTIVE"
+    user.is_active = False
+    assert user.status == "DISABLED"
 
 
 def test_full_case_graph_creates_and_relates(db):
-    user_id = uuid.uuid4()
-    user = User(email="t@example.org", name="Test", role="ANALYST",
-                supabase_id=user_id)
+    user = User(email="t@example.org", name="Test", role="ANALYST")
     case = Case(case_number="TST-2026-001", title="Model test",
                 description="d", status="OPEN", priority="LOW", created_by=None)
     db.add_all([user, case])

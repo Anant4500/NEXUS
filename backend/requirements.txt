@@ -5,11 +5,10 @@ networkx>=3.0
 pydantic>=2.0
 python-multipart>=0.0.9   # multipart form uploads for case intake
 
-# Platform foundation (v1 API): PostgreSQL + JWT + graph layer
+# Platform (v1 API)
 sqlalchemy>=2.0            # ORM for the application data layer
-psycopg[binary]>=3.1       # PostgreSQL driver
+psycopg[binary]>=3.1       # PostgreSQL driver (used when DATABASE_URL is PostgreSQL)
 pydantic-settings>=2.2     # .env-backed configuration
-pyjwt>=2.8                 # access tokens
 email-validator>=2.0     # EmailStr in schemas
 bcrypt>=4.0                # password hashing
 pypdf>=4.0                 # PDF text extraction for document ingestion

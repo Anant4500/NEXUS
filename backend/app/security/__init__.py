@@ -1,1 +1,1 @@
-"""Authentication (Supabase Auth verification) and role-based authorization."""
+"""Passwords, sessions and role-based authorization."""

@@ -7,13 +7,12 @@
  * pipeline output, so when the backend is not running they report that plainly
  * instead of substituting invented data.
  *
- * Every call carries the Supabase access token (same identity as the platform
- * API). The backend verifies it, resolves the caller, writes a hash-chained
- * audit entry, and only then answers — so the caller's role (from the
- * verified identity) genuinely changes what comes back.
+ * The backend resolves the signed-in user from the session cookie, writes a
+ * hash-chained audit entry, and only then answers — so the caller's role
+ * genuinely changes what comes back.
  */
 import axios from 'axios';
-import { getAccessToken } from '@/lib/supabase';
+import { reportIfSignedOut } from '@/lib/session';
 
 export const CNA_BASE_URL = import.meta.env.VITE_CNA_API_BASE_URL || '/cna-api';
 
@@ -26,11 +25,13 @@ const cna = axios.create({
   paramsSerializer: { indexes: null },
 });
 
-cna.interceptors.request.use(async (config) => {
-  const token = await getAccessToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+cna.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    reportIfSignedOut(error);
+    return Promise.reject(error);
+  }
+);
 
 /**
  * Normalise transport failures so the UI can distinguish "the backend is not
@@ -98,7 +99,7 @@ async function post(path, body, config) {
 
 /* ── identity ─────────────────────────────────────────────────────────── */
 
-/** The principal the backend resolved from the current token. */
+/** The signed-in user as this API sees them. */
 export const me = () => get('/me');
 
 /* ── graph & statistics ───────────────────────────────────────────────── */
@@ -238,8 +239,8 @@ export const reload = () => post('/reload');
 /**
  * Build an absolute URL for a binary endpoint (PDF, Cypher).
  *
- * These are fetched rather than linked because the backend authenticates on a
- * header, and a plain <a href> cannot carry one.
+ * These are fetched rather than linked so that a failure can be explained
+ * in the app instead of opening an error page.
  */
 function absolute(path, params) {
   const url = new URL(`${CNA_BASE_URL}${path}`, window.location.origin);

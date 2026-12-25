@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
  * checks constantly, and the role the authenticated caller is acting as.
  *
  * The role is not selectable — it is the caller's role, resolved by the
- * backend from the verified Supabase identity (the request is authorized and
+ * backend from the signed-in user (the request is authorized and
  * audited as that role).
  */
 export function CaseStatusBar({ className }) {

@@ -25,7 +25,7 @@ from app.core.database import SessionLocal  # noqa: E402
 
 RUN = time.strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6]
 
-# `client` and `auth` come from conftest (Supabase tokens).
+# `client` and `auth` come from conftest.
 
 
 def _new_case(client, headers, tag):

@@ -20,12 +20,22 @@ from app.models import (
     Entity, EntityCandidate, EntityMatchSuggestion, Evidence,
     EvidenceClaim, Location, Relationship, RelationshipCandidate, TimelineEvent
 )
-from tests.auth_helpers import ROLE_IDENTITIES, mint_supabase_token
 
 API_BASE = "http://127.0.0.1:8001/api/v1"
 FIXTURES = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "documents"))
 
-inv_token = mint_supabase_token(ROLE_IDENTITIES["INVESTIGATOR"]["sub"])
+
+def sign_in() -> str:
+    """Session token for the account in NEXUS_EMAIL / NEXUS_PASSWORD."""
+    body = json.dumps({"email": os.environ["NEXUS_EMAIL"],
+                       "password": os.environ["NEXUS_PASSWORD"]}).encode("utf-8")
+    req = urllib.request.Request(f"{API_BASE}/auth/login", data=body, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req) as resp:
+        return resp.headers["Set-Cookie"].split("nexus_session=")[1].split(";")[0]
+
+
+inv_token = sign_in()
 headers_auth = {"Authorization": f"Bearer {inv_token}"}
 
 

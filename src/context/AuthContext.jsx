@@ -1,72 +1,53 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as authService from '@/services/authService';
+import { onSignedOut } from '@/lib/session';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [initializing, setInitializing] = useState(true);
-  const fetching = useRef(false);
+  // True after pressing "Sign out", so the next person to sign in starts at
+  // the dashboard instead of the page the previous person was on.
+  const [leftOnPurpose, setLeftOnPurpose] = useState(false);
 
-  // Re-fetch the NEXUS profile whenever the Supabase auth state changes.
   const refresh = useCallback(async () => {
-    if (fetching.current) return;
-    fetching.current = true;
-    try {
-      setUser(await authService.getSession());
-    } finally {
-      fetching.current = false;
-    }
-  }, []);
-
-  const signup = useCallback(async ({ name, email, password }) => {
-    const profile = await authService.signUp({ name, email, password });
-    setUser(profile);
-    return profile;
+    setUser(await authService.getSession());
   }, []);
 
   useEffect(() => {
-    // Initial restore: a persisted Supabase session → NEXUS profile.
-    authService
-      .getSession()
-      .then(setUser)
-      .finally(() => setInitializing(false));
-
-    const unsubscribe = authService.onAuthChange(({ event, session }) => {
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-        refresh();
-      } else if (event === 'SIGNED_OUT') {
-        setUser(null);
-      }
-    });
-    return () => {
-      unsubscribe();
-    };
+    refresh().finally(() => setInitializing(false));
+    // Expired, or ended by an administrator: any API call can discover it.
+    return onSignedOut(() => setUser(null));
   }, [refresh]);
 
   const login = useCallback(async (email, password) => {
     const profile = await authService.login({ email, password });
+    setLeftOnPurpose(false);
     setUser(profile);
     return profile;
   }, []);
 
   const logout = useCallback(async () => {
-    await authService.logout();
-    setUser(null);
+    try {
+      await authService.logout();
+    } finally {
+      setLeftOnPurpose(true);
+      setUser(null);
+    }
   }, []);
-
 
   const value = useMemo(
     () => ({
       user,
-      setUser,
       initializing,
+      leftOnPurpose,
       login,
-      signup,
       logout,
+      refresh,
       isAuthenticated: Boolean(user),
     }),
-    [user, initializing, login, signup, logout]
+    [user, initializing, leftOnPurpose, login, logout, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
