@@ -340,7 +340,9 @@ class DeterministicProvider(CopilotProvider):
         for i in range(len(path) - 1):
             key = tuple(sorted((path[i], path[i + 1])))
             info = ctx.graph.edges.get(key)
-            edges.append({"from": ids[i], "to": ids[i + 1],
+            # in the direction it was recorded, not the one the path walks
+            back = info is not None and info.source_node == path[i + 1]
+            edges.append({"from": ids[i + back], "to": ids[i + (not back)],
                           "relationship_type":
                               info.relationship_type if info else None,
                           "relationship_id": info.relationship_id if info else None})
@@ -350,10 +352,11 @@ class DeterministicProvider(CopilotProvider):
                       for e in edges if e["relationship_id"]]
         chain = " → ".join(
             f"{ctx.name_of(i)}" for i in ids)
-        text = (f"Confirmed connection: {a_name} → {b_name} in {hops} hop(s).\n\n"
+        text = (f"{a_name} and {b_name} are connected in {hops} "
+                f"step{'' if hops == 1 else 's'}.\n\n"
                 f"Path: {chain}\n"
                 + "\n".join(f"  • {ctx.name_of(e['from'])} "
-                            f"{(e['relationship_type'] or '—').lower()} "
+                            f"{(e['relationship_type'] or '—').replace('_', ' ').lower()} "
                             f"{ctx.name_of(e['to'])}" for e in edges)
                 + "\n\nThis path uses confirmed relationships only; it is a "
                   "recorded association, not an assertion of conduct.")
@@ -408,11 +411,11 @@ class DeterministicProvider(CopilotProvider):
         confidence = _clamp01(0.5 + 0.5 * min(1.0, len(neighbours) / 10))
         citations = [self._c_entity(ctx, eid)]
         citations += [self._c_entity(ctx, n["entity_id"]) for n in neighbours[:10]]
-        text = (f"Within {hops} hop(s) of {ctx.name_of(eid)}, the confirmed "
+        text = (f"Within {hops} step{'' if hops == 1 else 's'} of {ctx.name_of(eid)}, the confirmed "
                 f"network contains {len(neighbours)} other entit"
                 + ("y." if len(neighbours) == 1 else "ies.") + "\n\n"
                 + "\n".join(f"  • {n['name']} ({n['entity_type']}) — "
-                            f"{n['distance']} hop(s) away"
+                            f"{n['distance']} step{'' if n['distance'] == 1 else 's'} away"
                             for n in neighbours[:15])
                 + ("" if len(neighbours) <= 15 else f"\n  • … and {len(neighbours)-15} more.")
                 + "\n\nListed relationships are confirmed records only.")

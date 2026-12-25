@@ -29,6 +29,8 @@ class PathResult:
     node_types: list[str] = field(default_factory=list)
     relationship_types: list[str] = field(default_factory=list)
     relationship_ids: list[int] = field(default_factory=list)
+    # per step: does the recorded link point the way the path walks?
+    forward: list[bool] = field(default_factory=list)
     evidence_count: int = 0
     explanation: str = ""
 
@@ -42,22 +44,12 @@ def _explain(graph: ConfirmedGraph, node_ids: list[str]) -> str:
     names = [graph.nodes[n].display_name for n in node_ids]
     if len(node_ids) == 2:
         return (f"{names[0]} and {names[1]} have a direct confirmed "
-                f"relationship ({_edge_for(graph, node_ids[0], node_ids[1]).relationship_type}).")
+                f"relationship: {_edge_for(graph, node_ids[0], node_ids[1]).words}.")
     middle = " and ".join(names[1:-1])
-    steps = "\n".join(
-        f"{names[i]} → {r} → {names[i+1]}"
-        for i, r in enumerate(_hop_types(graph, node_ids))
-    )
+    steps = "\n".join(e.words if (e := _edge_for(graph, a, b)) else f"{a} ? {b}"
+                      for a, b in zip(node_ids, node_ids[1:]))
     return (f"{names[0]} is indirectly connected to {names[-1]} through {middle} "
             f"({len(node_ids) - 1} hops):\n{steps}")
-
-
-def _hop_types(graph: ConfirmedGraph, node_ids: list[str]) -> list[str]:
-    out = []
-    for a, b in zip(node_ids, node_ids[1:]):
-        e = _edge_for(graph, a, b)
-        out.append(e.relationship_type if e else "?")
-    return out
 
 
 def find_paths(graph: ConfirmedGraph, source_node: str, target_node: str,
@@ -88,12 +80,14 @@ def find_paths(graph: ConfirmedGraph, source_node: str, target_node: str,
             continue
         rel_types: list[str] = []
         rel_ids: list[int] = []
+        forward: list[bool] = []
         evidence = 0
         for a, b in zip(node_ids, node_ids[1:]):
             e = _edge_for(graph, a, b)
             if e:
                 rel_types.append(e.relationship_type)
                 rel_ids.append(e.relationship_id)
+                forward.append(e.source_node == a)
                 evidence += e.evidence_count
         results.append(PathResult(
             path_length=len(node_ids) - 1,
@@ -102,6 +96,7 @@ def find_paths(graph: ConfirmedGraph, source_node: str, target_node: str,
             node_types=[graph.nodes[n].entity_type for n in node_ids],
             relationship_types=rel_types,
             relationship_ids=rel_ids,
+            forward=forward,
             evidence_count=evidence,
             explanation=_explain(graph, node_ids),
         ))

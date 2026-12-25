@@ -97,10 +97,19 @@ class EdgeInfo:
     case_id: int
     evidence_ids: list[int] = field(default_factory=list)
     verification_status: str = "CONFIRMED"
+    source_node: str = ""          # the end the link starts from
 
     @property
     def evidence_count(self) -> int:
         return len(self.evidence_ids)
+
+    @property
+    def words(self) -> str:
+        """The link as it was recorded. A path may walk it backwards, but who
+        called whom, and who owns what, must not turn around with it."""
+        return (f"{self.source_entity} "
+                f"{self.relationship_type.replace('_', ' ').lower()} "
+                f"{self.target_entity}")
 
 
 class ConfirmedGraph:
@@ -223,7 +232,7 @@ def build_case_graph(entities: list[EntityRecord],
             relationship_type=r.relationship_type,
             source_entity=nodes[a].display_name,
             target_entity=nodes[b].display_name,
-            case_id=r.case_id, evidence_ids=ev_ids)
+            case_id=r.case_id, evidence_ids=ev_ids, source_node=a)
     return ConfirmedGraph(g, nodes, edges)
 
 
@@ -279,5 +288,5 @@ def build_merged_graph(entities: list[EntityRecord],
             relationship_type=r.relationship_type,
             source_entity=merged[a].display_name,
             target_entity=merged[b].display_name,
-            case_id=r.case_id, evidence_ids=ev_ids)
+            case_id=r.case_id, evidence_ids=ev_ids, source_node=a)
     return ConfirmedGraph(g, merged, edges)

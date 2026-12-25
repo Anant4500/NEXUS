@@ -17,7 +17,7 @@ from ...core.config import get_settings
 from ...core.errors import ApiError
 from ...schemas.v1 import AuthOptionsOut, LoginIn, PasswordChangeIn, SignupIn, UserOut
 from ...security import sessions
-from ...security.rbac import CurrentUser, get_current_user
+from ...security.rbac import CurrentUser, get_signed_in_user
 from ...services import account_service
 from ...services.auth_service import record_audit
 from .deps import get_db_checked
@@ -47,14 +47,14 @@ def logout(request: Request, response: Response,
 
 
 @router.get("/me", response_model=UserOut, summary="The signed-in user")
-def me(current: CurrentUser = Depends(get_current_user)) -> UserOut:
+def me(current: CurrentUser = Depends(get_signed_in_user)) -> UserOut:
     return UserOut.model_validate(current.user)
 
 
 @router.post("/password", status_code=204, summary="Change your own password")
 def change_password(body: PasswordChangeIn,
                     db: Session = Depends(get_db_checked),
-                    current: CurrentUser = Depends(get_current_user)) -> None:
+                    current: CurrentUser = Depends(get_signed_in_user)) -> None:
     account_service.change_password(db, current, body.current_password, body.new_password)
 
 

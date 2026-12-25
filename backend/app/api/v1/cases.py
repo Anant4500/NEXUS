@@ -9,13 +9,14 @@ demonstration cases. What the analysis finds is under
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...repositories import case_repository as repo
-from ...models import User
+from ...models import AuditLog, User
 from ...schemas.v1 import (CaseCreate, CaseDetail, CaseListItem,
                            ContradictionOut, DocumentOut, EntityOut,
                            EntityProfileOut, EvidenceOut, GapOut,
@@ -69,8 +70,19 @@ def get_case(case_id: int, db: Session = Depends(get_db_checked),
              current: CurrentUser = Depends(get_current_user)) -> CaseDetail:
     _require_case(db, case_id, current)
     detail = case_service.get_case_detail(db, case_id, current.user)
-    record_audit(db, current, "VIEW_CASE", "case", str(case_id))
+    _record_view(db, current, case_id)
     return detail
+
+
+def _record_view(db: Session, current: CurrentUser, case_id: int) -> None:
+    """An open case page loads itself again and again to stay current. That is
+    one visit, not hundreds, so it is written down once an hour."""
+    lately = datetime.now(timezone.utc) - timedelta(hours=1)
+    seen = db.scalar(select(AuditLog.id).where(
+        AuditLog.user_id == current.user.id, AuditLog.action == "VIEW_CASE",
+        AuditLog.resource_id == str(case_id), AuditLog.timestamp > lately).limit(1))
+    if seen is None:
+        record_audit(db, current, "VIEW_CASE", "case", str(case_id))
 
 
 # -------------------------------------------------------- case-scoped reads

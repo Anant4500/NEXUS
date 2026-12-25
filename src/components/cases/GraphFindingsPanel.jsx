@@ -11,6 +11,7 @@
  * sanity harness).
  */
 import { useCallback, useState } from 'react';
+import { many } from '@/lib/utils';
 import { ChevronDown, ChevronRight, Network, ScanSearch, Trash2, UserCheck } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -115,10 +116,10 @@ export function FindingRow({
               </ul>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-navy-400">
                 {finding.supporting_relationship_ids?.length > 0 && (
-                  <span>{finding.supporting_relationship_ids.length} supporting relationship(s)</span>
+                  <span>{many(finding.supporting_relationship_ids.length, 'supporting link')}</span>
                 )}
                 {finding.supporting_evidence_ids?.length > 0 && (
-                  <span>{finding.supporting_evidence_ids.length} linked evidence record(s)</span>
+                  <span>{many(finding.supporting_evidence_ids.length, 'evidence record')}</span>
                 )}
                 <span className="font-mono">{finding.analysis_method}</span>
               </div>
@@ -269,7 +270,7 @@ export function GraphFindingsPanel({ caseId, onHighlight, onAnalyzedChange, onRe
       const res = await graphService.analyzeCaseGraph(caseId);
       toast.success(
         res.recomputed
-          ? `Network analyzed — ${res.findings.length} finding(s) generated.`
+          ? `Network analysed: ${many(res.findings.length, 'finding')}.`
           : 'Confirmed data unchanged — showing the existing analysis.'
       );
       onAnalyzedChange?.();

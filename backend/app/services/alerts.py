@@ -69,7 +69,9 @@ def feed(db: Session, user: User) -> list[dict]:
         {int(r.resource_id) for r in rows if r.action == "ACCOUNT_REQUESTED"})))}
 
     out: list[dict] = []
-    ready: dict | None = None  # the alert that further files of the same upload are added to
+    # per person and case, the alert that further files of the same upload are
+    # added to: two people may be uploading at the same time
+    ready: dict[tuple, dict] = {}
     for row in rows:
         kind, meta = ACTIONS[row.action], row.meta or {}
         case = cases.get(meta.get("case_id"))
@@ -91,13 +93,14 @@ def feed(db: Session, user: User) -> list[dict]:
                 page = f"{page}/documents/{file.id}"
             else:
                 found = meta.get("entities", 0)
-                if ready and ready["_of"] == (row.user_id, case.id) and ready["_at"] - row.timestamp < SAME_TIME:
-                    ready["_files"] += 1
-                    ready["_found"] += found
-                    ready["_at"] = row.timestamp
-                    ready["title"] = f"{ready['_files']} files are ready to review"
-                    ready["detail"] = by + f"{_many(ready['_found'], 'item')} found."
-                    ready["link"] = f"/cases/{case.id}/review"
+                same = ready.get((row.user_id, case.id))
+                if same and same["_at"] - row.timestamp < SAME_TIME:
+                    same["_files"] += 1
+                    same["_found"] += found
+                    same["_at"] = row.timestamp
+                    same["title"] = f"{same['_files']} files are ready to review"
+                    same["detail"] = by + f"{_many(same['_found'], 'item')} found."
+                    same["link"] = f"/cases/{case.id}/review"
                     continue
                 title = f"{file.filename} is ready to review"
                 detail = by + (f"{_many(found, 'item')} found." if found else "Nothing was found in it.")
@@ -130,8 +133,8 @@ def feed(db: Session, user: User) -> list[dict]:
                 "case_number": case.case_number if case else None, "case_title": case.title if case and page else None,
                 "at": row.timestamp, "unread": row.id > (user.alerts_seen_id or 0)}
         if kind == "files" and title.endswith("is ready to review"):
-            ready = item
-            item.update(_of=(row.user_id, case.id), _at=row.timestamp, _files=1, _found=meta.get("entities", 0))
+            ready[row.user_id, case.id] = item
+            item.update(_at=row.timestamp, _files=1, _found=meta.get("entities", 0))
         out.append(item)
     return [{k: v for k, v in item.items() if not k.startswith("_")} for item in out[:MOST]]
 

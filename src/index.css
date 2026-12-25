@@ -248,7 +248,8 @@
 
 /* ---------- React Flow ---------- */
 .react-flow__attribution {
-  @apply bg-transparent text-[10px] text-navy-300;
+  @apply text-[10px] text-navy-300;
+  background: transparent !important;
 }
 .react-flow__controls-button {
   background: var(--surface) !important;

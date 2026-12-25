@@ -33,7 +33,7 @@ def _name(ctx, entity_id: int | None) -> str:
 def _fmt_edges(edges: list[dict], ctx) -> str:
     return "\n".join(
         f"  • {_name(ctx, e.get('from'))} — "
-        f"{(e.get('relationship_type') or '—').lower()} — "
+        f"{(e.get('relationship_type') or '—').replace('_', ' ').lower()} — "
         f"{_name(ctx, e.get('to'))}"
         for e in edges)
 

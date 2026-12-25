@@ -117,7 +117,7 @@ export function DocumentsPanel({ caseFile }) {
       ) : error && !docs ? (
         <EmptyState
           icon={AlertTriangle}
-          title={error instanceof V1Error && error.offline ? 'Backend unreachable' : 'Documents unavailable'}
+          title={error instanceof V1Error && error.offline ? 'No connection to NEXUS' : 'Documents unavailable'}
           description={error.offline
             ? 'NEXUS does not answer at the moment. Try again in a minute.'
             : error.message}

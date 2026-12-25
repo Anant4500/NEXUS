@@ -720,6 +720,7 @@ class PathOut(BaseModel):
     nodes: list[dict[str, Any]]
     relationship_types: list[str]
     relationship_ids: list[int]
+    forward: list[bool]  # per step: the link points the way the path walks
     evidence_count: int
     explanation: str
 

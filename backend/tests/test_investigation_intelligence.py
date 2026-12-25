@@ -497,7 +497,7 @@ def _case_id_by_number(client, headers, number):
     for c in r.json():
         if c["case_number"] == number:
             return c["id"]
-    pytest.skip(f"{number} not present in this database")
+    pytest.fail(f"{number} is missing from the demo data")
 
 
 @pytest.fixture(scope="session")
@@ -822,12 +822,11 @@ class TestLifecycle:
     def test_stage3_finding_type_rejected_on_stage4_review(self, client,
                                                            investigator,
                                                            case4):
+        assert client.post(f"/api/v1/cases/{case4}/graph/analyze", headers=investigator).status_code == 200
         r = client.get(f"/api/v1/cases/{case4}/graph/findings",
                        headers=investigator)
         assert r.status_code == 200
         stage3 = r.json()["current_findings"]
-        if not stage3:  # stage-3 analyze not run in this database yet
-            pytest.skip("no stage-3 findings in this database")
         target = stage3[0]["id"]
         r = client.post(
             f"/api/v1/cases/{case4}/investigation/findings/{target}/dismiss",

@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from ..graph_intelligence.graph_builder import normalize_name
 from .contradiction_engine import haversine_km
 from .data import Stage4Data
+from .wording import lasting
 
 CO_LOCATION_RADIUS_KM = 0.05   # < 50 m => same location
 PROXIMITY_RADIUS_KM = 2.0      # documented proximity radius
@@ -167,13 +168,13 @@ def analyze_geospatial(d: Stage4Data) -> tuple[list[GeoResult], list[GeoObservat
             title=f"Potential co-location: {o0.location_name}",
             summary=(f"{len(entities)} confirmed entities are recorded at "
                      f"{o0.location_name}."
-                     + (f" Recorded times span {dt:.0f} min." if dt is not None
+                     + (f" The records span {lasting(dt)}." if dt is not None
                         else " No times are recorded for these observations.")),
             explanation=[
                 f"{len(group)} confirmed observation(s) reference "
                 f"{o0.location_name} (location {loc_id}).",
                 f"Entities recorded there: {ent_names}{more}.",
-                ("Recorded times span " + f"{dt:.0f} min."
+                (f"The records span {lasting(dt)}."
                  if dt is not None else
                  "No timestamps are recorded on these observations, so no "
                  "temporal relationship can be assessed."),
@@ -230,7 +231,7 @@ def analyze_geospatial(d: Stage4Data) -> tuple[list[GeoResult], list[GeoObservat
                    or "unattributed"),
                 f"Distance {dist:.2f} km (haversine) within the "
                 f"documented {PROXIMITY_RADIUS_KM:.0f} km radius.",
-                ("Recorded times span " + f"{dt:.0f} min."
+                (f"The records span {lasting(dt)}."
                  if dt is not None else
                  "No comparable timestamps are recorded for both "
                  "locations.")],

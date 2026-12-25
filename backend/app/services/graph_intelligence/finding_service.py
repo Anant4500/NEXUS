@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, aliased
 
+from ...core.case_lock import one_at_a_time
 from ...core.errors import ApiError, not_found
 from ...models import (Case, Entity, EntityCandidate, GraphFinding,
                        Relationship, RelationshipCandidate)
@@ -374,6 +375,7 @@ def current_version(db: Session, case_id: int) -> str:
     return compute_graph_version(entities, rels)
 
 
+@one_at_a_time
 def run_analysis(db: Session, case: Case, current_user) -> dict:
     """Run the full engine for a case, persist findings (versioned)."""
     entities, rels = load_case_records(db, case.id)

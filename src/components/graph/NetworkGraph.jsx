@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import ReactFlow, { Background, Controls } from 'reactflow';
+import ReactFlow, { Background, Controls, MarkerType } from 'reactflow';
 import 'reactflow/dist/style.css';
 import EntityNode from './EntityNode';
-import { computeNetworkLayout, computeHierarchicalLayout } from './layout';
+import { computeNetworkLayout } from './layout';
+import { LinkEdge } from './LinkEdge';
 import { RELATIONSHIP_TYPES } from '@/lib/constants';
 
 const nodeTypes = { entity: EntityNode };
+const edgeTypes = { link: LinkEdge };
 const NONE = []; // one shared empty list: a new one on every render would redo the layout
 
 function edgeLabel(rel) {
@@ -39,15 +41,11 @@ export function NetworkGraph({
   onSelect,
   onEdgeSelect,
   height = 'h-[480px]',
-  layoutMode = 'force', // 'force' or 'hierarchical'
 }) {
-  const layout = useMemo(() => {
-    if (layoutMode === 'hierarchical') {
-      return computeHierarchicalLayout([...entities, ...evidenceNodes], [...relationships, ...evidenceEdges]);
-    }
-    // default to force‑directed layout
-    return computeNetworkLayout([...entities, ...evidenceNodes], [...relationships, ...evidenceEdges]);
-  }, [entities, relationships, evidenceNodes, evidenceEdges, layoutMode]);
+  const layout = useMemo(
+    () => computeNetworkLayout([...entities, ...evidenceNodes], [...relationships, ...evidenceEdges]),
+    [entities, relationships, evidenceNodes, evidenceEdges]
+  );
 
   const nodes = useMemo(
     () =>
@@ -66,6 +64,8 @@ export function NetworkGraph({
     [layout, visibleIds, highlightIds]
   );
 
+  const place = useMemo(() => new Map(layout.nodes.map((n) => [n.id, { x: n.x, y: n.y }])), [layout]);
+
   const edges = useMemo(
     () =>
       layout.links
@@ -78,19 +78,18 @@ export function NetworkGraph({
             source: String(l.sourceId),
             target: String(l.targetId),
             label: edgeLabel(l),
-            data: { rel: l },
+            type: 'link',
+            data: { rel: l, from: place.get(l.sourceId), to: place.get(l.targetId) },
+            // who called whom, who paid whom
+            markerEnd: { type: MarkerType.ArrowClosed, color: meta.color, width: 16, height: 16 },
             style: {
               stroke: meta.color,
               strokeWidth: 1 + (l.strength || 50) / 45,
               opacity: dim ? 0.05 : 0.75,
             },
-            labelStyle: { fill: 'var(--ink-500)', fontSize: 10, fontWeight: 500 },
-            labelBgStyle: { fill: 'var(--surface-sunken)', fillOpacity: 0.9 },
-            labelBgPadding: [4, 2],
-            labelBgBorderRadius: 4,
           };
         }),
-    [layout, visibleIds, highlightIds]
+    [layout, place, visibleIds, highlightIds]
   );
 
   return (
@@ -99,6 +98,7 @@ export function NetworkGraph({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodeClick={(_, node) => onSelect?.(node.data.entity.id)}
         onEdgeClick={(_, edge) => onEdgeSelect?.(edge.data.rel)}
         onPaneClick={() => onSelect?.(null)}

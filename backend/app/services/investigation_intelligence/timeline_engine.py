@@ -4,14 +4,16 @@ Deterministic patterns over the case's confirmed `timeline_event` rows
 (events without timestamps are counted and reported, never guessed at):
 
 EVENT_OVERLAP
-    Two confirmed events sharing the same timestamp. If both are
+    Two confirmed events sharing the same timestamp, from different files.
+    (One row of a call record gives a call and a place at the same moment;
+    that is one record, not a coincidence.) If both are
     attributed to the same confirmed entity they overlap for that entity;
     if NEITHER is attributed, they are reported as concurrent case-level
     records (stated explicitly — no entity link is implied).
 
 TEMPORAL_PROXIMITY
     Two confirmed events for the same confirmed entity with
-    0 < interval <= PROXIMITY_MINUTES.
+    0 < interval <= PROXIMITY_MINUTES, from different files.
 
 EVENT_SEQUENCE
     The most active attributed entity (>= 3 dated events; ties by id) —
@@ -33,11 +35,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .data import Stage4Data
+from .wording import lasting, told, when
 
 PROXIMITY_MINUTES = 30.0   # documented proximity window
 GAP_HOURS = 12.0           # documented "notable" gap threshold
 MAX_SEQUENCE_EVENTS = 6    # bounded sequence length
-MAX_TIMELINE_FINDINGS = 15 # per-case cap for overlap+proximity results
+# most results of each kind, so that one kind cannot crowd out the others
+MOST = {"EVENT_OVERLAP": 5, "TEMPORAL_PROXIMITY": 5, "EVENT_SEQUENCE": 1,
+        "TIMELINE_GAP": 5}
 
 
 @dataclass
@@ -57,17 +62,9 @@ METHOD = ("timeline-analysis v1 (confirmed timeline_event rows; "
           f"{PROXIMITY_MINUTES:.0f} min, gap > {GAP_HOURS:.0f} h)")
 
 
-def _fmt(ts: datetime) -> str:
-    return ts.isoformat()
-
-
-def _event_name(d: Stage4Data, ev) -> str:
-    ent = d.entities_by_id.get(ev.entity_id) if ev.entity_id else None
-    who = ent.canonical_name if ent else None
-    base = f"{who} — {ev.event_type}" if who else ev.event_type
-    if ev.description:
-        base = f"{base}: {ev.description[:80]}"
-    return base
+def _same_file(files: dict, a, b) -> bool:
+    file = files.get(a.evidence_id)
+    return file is not None and file == files.get(b.evidence_id)
 
 
 def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
@@ -82,6 +79,7 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
         return [], meta
 
     out: list[TimelineResult] = []
+    files = {v.id: v.document_id for v in d.evidence}
 
     # --------------------------------------------- EVENT_OVERLAP
     by_time: dict[datetime, list] = {}
@@ -102,13 +100,15 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
             for i in range(len(group)):
                 for j in range(i + 1, len(group)):
                     if group[i].entity_id is not None and \
-                            group[i].entity_id == group[j].entity_id:
+                            group[i].entity_id == group[j].entity_id \
+                            and not _same_file(files, group[i], group[j]):
                         _emit_overlap(out, d, group[i], group[j],
                                       group[i].entity_id)
             continue
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
-                _emit_overlap(out, d, group[i], group[j], shared_entity)
+                if not _same_file(files, group[i], group[j]):
+                    _emit_overlap(out, d, group[i], group[j], shared_entity)
 
     # ------------------------------------------ TEMPORAL_PROXIMITY
     by_entity: dict[int, list] = {}
@@ -123,23 +123,22 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
                 dt = abs((evs[j].timestamp - evs[i].timestamp).total_seconds()) / 60.0
                 if dt > PROXIMITY_MINUTES:
                     break  # sorted by time: the rest is even further away
-                if dt > 0:
+                if dt > 0 and not _same_file(files, evs[i], evs[j]):
                     pairs.append((dt, evs[i], evs[j]))
         pairs.sort(key=lambda p: (p[0], p[1].id, p[2].id))
         for dt, a, b in pairs[:3]:  # top-3 closest per entity
             name = d.entities_by_id[entity_id].canonical_name
             out.append(TimelineResult(
                 timeline_type="TEMPORAL_PROXIMITY",
-                title=f"Temporal proximity: {name}",
-                summary=(f"{name}: two confirmed events "
-                         f"{dt:.0f} min apart "
-                         f"({a.timestamp.strftime('%H:%M')} → "
-                         f"{b.timestamp.strftime('%H:%M')})."),
+                title=(f"{lasting(dt).capitalize()} apart in two records: "
+                       f"{name}, {when(a.timestamp)}"),
+                summary=(f"{told(d, a)}. {lasting(dt).capitalize()} later: "
+                         f"{told(d, b)}."),
                 explanation=[
-                    f"Event {a.id} ({a.event_type}) at {_fmt(a.timestamp)}.",
-                    f"Event {b.id} ({b.event_type}) at {_fmt(b.timestamp)}.",
-                    f"Interval {dt:.0f} min <= documented "
-                    f"{PROXIMITY_MINUTES:.0f} min proximity window.",
+                    f"{when(a.timestamp)}: {told(d, a)}.",
+                    f"{when(b.timestamp)}: {told(d, b)}.",
+                    f"Two different records at most "
+                    f"{PROXIMITY_MINUTES:.0f} minutes apart are shown here.",
                     "Temporal proximity is an analytical observation, not "
                     "an inference of intent."],
                 event_ids=[a.id, b.id], entity_ids=[entity_id],
@@ -159,15 +158,14 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
             out.append(TimelineResult(
                 timeline_type="EVENT_SEQUENCE",
                 title=f"Event sequence: {name}",
-                summary=(f"{len(seq)} confirmed events involving {name}, "
-                         f"{seq[0].timestamp.strftime('%Y-%m-%d %H:%M')} → "
-                         f"{seq[-1].timestamp.strftime('%Y-%m-%d %H:%M')}."),
+                summary=(f"The first {len(seq)} dated events of {name}, "
+                         f"from {when(seq[0].timestamp)} to "
+                         f"{when(seq[-1].timestamp)}."),
                 explanation=[
                     f"Chronological sequence of the {len(seq)} confirmed "
                     f"events attributed to {name}:"
-                    + " | ".join(
-                        f"{e.timestamp.strftime('%Y-%m-%d %H:%M')} "
-                        f"{e.event_type}" for e in seq),
+                    + " | ".join(f"{when(e.timestamp)}: {told(d, e)}"
+                                 for e in seq),
                     "Intervals between consecutive events: "
                     + (", ".join(f"{x:.0f} min" for x in intervals)
                        if intervals else "n/a"),
@@ -191,18 +189,15 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
         b = next(e for e in events if e.id == b_id)
         out.append(TimelineResult(
             timeline_type="TIMELINE_GAP",
-            title="Potential investigation gap",
-            summary=(f"No confirmed activity recorded between "
-                     f"{a.timestamp.strftime('%Y-%m-%d %H:%M')} (event "
-                     f"{a.id}) and {b.timestamp.strftime('%Y-%m-%d %H:%M')} "
-                     f"(event {b.id}) — a {gap_h / 24:.1f} day gap."),
+            title=(f"Potential investigation gap: nothing for "
+                   f"{lasting(gap_h * 60)} after {when(a.timestamp)}"),
+            summary=(f"Nothing with a date is recorded between "
+                     f"{when(a.timestamp)} and {when(b.timestamp)}."),
             explanation=[
-                f"Last confirmed event before the gap: {a.id} "
-                f"({_event_name(d, a)}) at {_fmt(a.timestamp)}.",
-                f"Next confirmed event: {b.id} ({_event_name(d, b)}) at "
-                f"{_fmt(b.timestamp)}.",
-                f"Gap of {gap_h:.1f} h exceeds the documented "
-                f"{GAP_HOURS:.0f} h threshold.",
+                f"Last record before the gap, {when(a.timestamp)}: "
+                f"{told(d, a)}.",
+                f"Next record, {when(b.timestamp)}: {told(d, b)}.",
+                f"Gaps longer than {GAP_HOURS:.0f} hours are shown here.",
                 "This is a potential investigation gap — it describes "
                 "coverage of the confirmed record, not suspicious "
                 "activity."],
@@ -215,33 +210,34 @@ def analyze_timeline(d: Stage4Data) -> tuple[list[TimelineResult], dict]:
 
     order = {"EVENT_OVERLAP": 0, "TEMPORAL_PROXIMITY": 1,
              "EVENT_SEQUENCE": 2, "TIMELINE_GAP": 3}
-    out.sort(key=lambda r: (order[r.timeline_type], r.title))
-    return out[:MAX_TIMELINE_FINDINGS], meta
+    out.sort(key=lambda r: order[r.timeline_type])  # each kind keeps its order
+    kept: dict[str, int] = {}
+    shown = []
+    for r in out:
+        kept[r.timeline_type] = kept.get(r.timeline_type, 0) + 1
+        if kept[r.timeline_type] <= MOST[r.timeline_type]:
+            shown.append(r)
+    return shown, meta
 
 
 def _emit_overlap(out, d, a, b, shared_entity) -> None:
+    moment = when(a.timestamp)
     if shared_entity is not None:
         name = d.entities_by_id[shared_entity].canonical_name
-        title = f"Event overlap: {name}"
-        summary = (f"Two confirmed events for {name} share the same "
-                   f"recorded timestamp.")
-        scope = f"both attributed to {name}"
+        title = f"Same moment in two records: {name}, {moment}"
+        scope = f"Both are about {name}"
     else:
-        title = "Concurrent records"
-        summary = ("Two confirmed records share the same recorded "
-                   "timestamp; neither carries entity attribution, so no "
-                   "common subject is implied.")
-        scope = "neither event carries entity attribution"
+        title = f"Same moment in two records: {moment}"
+        scope = "Neither names a common person or number"
     out.append(TimelineResult(
         timeline_type="EVENT_OVERLAP",
         title=title,
-        summary=summary,
+        summary=f"{told(d, a)}. At the same time: {told(d, b)}.",
         explanation=[
-            f"Event {a.id} ({a.event_type}) at "
-            f"{_fmt(a.timestamp)}.",
-            f"Event {b.id} ({b.event_type}) at {_fmt(b.timestamp)}.",
-            f"Identical recorded timestamps ({scope}); whether they "
-            "describe the same moment requires investigator review."],
+            f"{moment}: {told(d, a)}.",
+            f"{moment}: {told(d, b)}.",
+            f"{scope}. Whether they describe the same moment requires "
+            "investigator review."],
         event_ids=[a.id, b.id],
         entity_ids=[shared_entity] if shared_entity else [],
         interval_minutes=0.0,

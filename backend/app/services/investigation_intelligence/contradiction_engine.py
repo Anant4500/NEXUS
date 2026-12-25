@@ -42,6 +42,7 @@ import math
 from dataclasses import dataclass, field
 
 from .data import Stage4Data
+from .wording import when
 
 MAX_SPEED_KMH = 100.0      # documented conservative upper movement speed
 MAX_PAIRS_PER_ENTITY = 10  # bounded comparisons
@@ -80,12 +81,6 @@ def _location_with_coords(d: Stage4Data, location_id: int | None):
     if loc is None or loc.latitude is None or loc.longitude is None:
         return None
     return loc
-
-
-def when(t) -> str:
-    """The same person can be in conflict more than once; the time tells the
-    conflicts apart."""
-    return f"{t.day} {t:%b %Y, %H:%M}"
 
 
 def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dict]:
@@ -134,10 +129,10 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
                                  f"{la.name} and {lb.name} at the same "
                                  f"recorded time."),
                         explanation=[
-                            f"Event {a.id} records {name} at {la.name} at "
-                            f"{a.timestamp.isoformat()}.",
-                            f"Event {b.id} records {name} at {lb.name} at "
-                            f"{b.timestamp.isoformat()}.",
+                            f"One record places {name} at {la.name}, "
+                            f"{when(a.timestamp)}.",
+                            f"Another places {name} at {lb.name}, "
+                            f"{when(b.timestamp)}.",
                             f"The two records share an identical timestamp "
                             f"and the locations are {distance:.1f} km apart "
                             f"(haversine).",
@@ -165,10 +160,10 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
                                  f"the {travel_min:.0f} min minimum travel "
                                  f"time at {MAX_SPEED_KMH:.0f} km/h."),
                         explanation=[
-                            f"Event {a.id} records {name} at {la.name} at "
-                            f"{a.timestamp.isoformat()}.",
-                            f"Event {b.id} records {name} at {lb.name} at "
-                            f"{b.timestamp.isoformat()}.",
+                            f"One record places {name} at {la.name}, "
+                            f"{when(a.timestamp)}.",
+                            f"Another places {name} at {lb.name}, "
+                            f"{when(b.timestamp)}.",
                             f"Distance {la.name} ↔ {lb.name}: "
                             f"{distance:.1f} km (haversine); minimum travel "
                             f"time at the documented {MAX_SPEED_KMH:.0f} "

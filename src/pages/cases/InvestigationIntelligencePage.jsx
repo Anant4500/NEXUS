@@ -57,12 +57,12 @@ export function InvestigationIntelligencePage() {
         <div className="flex items-center gap-2">
           <FlaskConical className="h-4 w-4 text-teal-600" aria-hidden />
           <p className="text-[13px] font-medium text-navy-700">
-            Investigation Reasoning & Evidence Intelligence
+            What the analysis found
           </p>
         </div>
         {stale && (
           <p className="text-[12px] text-amber-600">
-            Confirmed data changed since the last analysis — results below are marked stale.
+            The accepted data changed since the last analysis. Run it again.
           </p>
         )}
       </div>

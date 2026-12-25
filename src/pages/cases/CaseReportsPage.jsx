@@ -27,7 +27,7 @@ import { formatDateTime, words } from '@/lib/utils';
 const STATE_LABEL = {
   'not-analyzed': 'Not analyzed yet',
   'up-to-date': 'Up to date',
-  stale: 'Stale — data changed',
+  stale: 'Out of date',
   insufficient: 'Insufficient confirmed data',
 };
 
@@ -38,6 +38,9 @@ const STATE_LABEL = {
  * hypotheses, gaps and the case-scoped audit trail (who did what, when).
  * Nothing on this page is computed client-side or invented.
  */
+const ORDER = ['SUSPICIOUS_PATTERN', 'CONTRADICTION', 'INVESTIGATION_GAP', 'GEO_INSIGHT', 'TIMELINE_INSIGHT'];
+const rank = (type) => (ORDER.indexOf(type) + ORDER.length + 1) % (ORDER.length + 1);
+
 export function CaseReportsPage() {
   const { caseFile: c } = useCaseFile();
   const toast = useToast();
@@ -53,14 +56,14 @@ export function CaseReportsPage() {
     [c.id, reloadKey]
   );
   const { data: findingsData } = useCnaResource(
-    useCallback(() => investigationService.listInvestigationFindings(c.id, { includeStale: true }), [c.id, reloadKey]),
+    useCallback(() => investigationService.listInvestigationFindings(c.id, { includeStale: false }), [c.id, reloadKey]),
     [c.id, reloadKey]
   );
-  const { data: hypotheses } = useCnaResource(
+  const { data: hypothesesData } = useCnaResource(
     useCallback(() => investigationService.listHypotheses(c.id), [c.id, reloadKey]),
     [c.id, reloadKey]
   );
-  const { data: gaps } = useCnaResource(
+  const { data: gapsData } = useCnaResource(
     useCallback(() => investigationService.listInvestigationGaps(c.id), [c.id, reloadKey]),
     [c.id, reloadKey]
   );
@@ -89,8 +92,11 @@ export function CaseReportsPage() {
   }
 
   const counts = summary?.counts || {};
-  const findings = findingsData?.current_findings || [];
-  const stale = findingsData?.stale_findings || [];
+  const findings = [...(findingsData?.current_findings || [])].sort(
+    (a, b) => rank(a.finding_type) - rank(b.finding_type)
+  );
+  const hypotheses = hypothesesData?.hypotheses || [];
+  const gaps = gapsData?.current_findings || [];
   const state = status?.state || 'not-analyzed';
 
   const COUNT_CELLS = [
@@ -100,7 +106,7 @@ export function CaseReportsPage() {
     ['Evidence', counts.evidence, `/cases/${c.id}/evidence`],
     ['Timeline events', counts.timeline_events, `/cases/${c.id}/timeline`],
     ['Locations', counts.locations, `/cases/${c.id}/map`],
-    ['Findings (current)', counts.findings_current, `/cases/${c.id}/investigation`],
+    ['Findings', counts.findings_current, `/cases/${c.id}/investigation`],
     ['Contradictions', counts.contradictions, `/cases/${c.id}/contradictions`],
     ['Hypotheses', counts.hypotheses, `/cases/${c.id}/hypotheses`],
     ['Claims', counts.claims, `/cases/${c.id}/review`],
@@ -130,15 +136,12 @@ export function CaseReportsPage() {
           <History className="h-3.5 w-3.5 text-navy-400" aria-hidden />
           {STATE_LABEL[state] || state}
         </span>
-        {status?.graph_version && (
-          <span className="figure text-[10.5px] text-navy-400">snapshot {status.graph_version}</span>
-        )}
         {summary?.analysis?.last_analyzed && (
           <span className="text-[10.5px] text-navy-400">last analyzed {formatDateTime(summary.analysis.last_analyzed)}</span>
         )}
         {state === 'stale' && (
           <span className="text-[11px] font-medium text-amber-600">
-            {status?.findings?.stale} finding(s) from the previous snapshot are kept as stale — re-run to refresh.
+            The accepted data changed since then. Run the analysis again.
           </span>
         )}
         {state === 'insufficient' && (
@@ -160,8 +163,8 @@ export function CaseReportsPage() {
         {/* findings */}
         <Card>
           <CardHeader
-            title={`Findings (${findings.length} current${stale.length ? `, ${stale.length} stale` : ''})`}
-            subtitle="Computed results of the intelligence run — each is explainable and evidence-backed"
+            title={`Findings (${findings.length})`}
+            subtitle="What the analysis found, the most important first"
             actions={<AlertTriangle className="h-4 w-4 text-navy-300" aria-hidden />}
           />
           {findings.length ? (
@@ -193,10 +196,10 @@ export function CaseReportsPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader
-              title={`Hypotheses (${hypotheses?.length ?? 0})`}
+              title={`Hypotheses (${hypotheses.length})`}
               actions={<Lightbulb className="h-4 w-4 text-navy-300" aria-hidden />}
             />
-            {(hypotheses || []).length ? (
+            {hypotheses.length ? (
               <ul className="divide-y divide-line-soft">
                 {hypotheses.slice(0, 6).map((h) => (
                   <li key={h.id} className="px-4 py-2.5">
@@ -218,15 +221,15 @@ export function CaseReportsPage() {
 
           <Card>
             <CardHeader
-              title={`Open gaps (${gaps?.length ?? 0})`}
+              title={`Open gaps (${gaps.length})`}
               actions={<HelpCircle className="h-4 w-4 text-navy-300" aria-hidden />}
             />
-            {(gaps || []).length ? (
+            {gaps.length ? (
               <ul className="divide-y divide-line-soft">
                 {gaps.slice(0, 6).map((g) => (
                   <li key={g.id} className="px-4 py-2.5">
                     <p className="text-[12.5px] font-medium text-navy-800">{g.title}</p>
-                    {g.description && <p className="mt-0.5 text-[11.5px] text-navy-500">{g.description}</p>}
+                    {g.summary && <p className="mt-0.5 text-[11.5px] text-navy-500">{g.summary}</p>}
                   </li>
                 ))}
               </ul>
@@ -241,7 +244,7 @@ export function CaseReportsPage() {
       <Card>
         <CardHeader
           title={`Audit trail (${audit?.count ?? 0} entries)`}
-          subtitle="Case-scoped record of the workflow: creation, uploads, processing, confirmations, graph builds, analysis runs"
+          subtitle="Who did what in this case, and when"
           actions={<ScrollText className="h-4 w-4 text-navy-300" aria-hidden />}
         />
         <div className="max-h-[360px] overflow-y-auto">

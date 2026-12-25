@@ -7,6 +7,7 @@ account, or gaining a role nobody granted.
 
 from __future__ import annotations
 
+import re
 import uuid
 from types import SimpleNamespace
 
@@ -274,8 +275,36 @@ def test_switching_an_account_off_works_at_once(browser, client, admin, account)
     assert r.status_code == 403 and code(r) == "ACCOUNT_DISABLED"
 
 
+def test_a_temporary_password_opens_nothing_but_the_password_page(browser, client, admin, account):
+    """The administrator knows it too. Only the screen used to insist on
+    replacing it; the server let its owner do everything."""
+    sign_in(browser, account.email, account.password)
+    paths = [(m.upper(), p) for p, methods in app.openapi()["paths"].items() for m in methods]
+    free = {"/api/v1/auth/me", "/api/v1/auth/password", "/api/v1/auth/login", "/api/v1/auth/logout",
+            "/api/v1/auth/options", "/api/v1/auth/signup", "/api/v1/health", "/api/v1/readyz"}
+    for method, path in paths:
+        if path not in free:
+            r = browser.request(method, re.sub(r"\{\w+\}", "1", path), json={})
+            assert r.status_code == 403 and "PASSWORD_CHANGE_REQUIRED" in r.text, (method, path, r.text)
+    assert len(paths) > 90 and browser.get("/api/v1/auth/me").status_code == 200
+    own_password(browser, account)
+    assert browser.get("/api/v1/cases").status_code == 200
+
+
+def own_password(browser, account):
+    r = browser.post("/api/v1/auth/password", json={"current_password": account.password, "new_password": GOOD})
+    assert r.status_code == 204, r.text
+
+
+def test_one_user_can_be_looked_up(client, supervisor, account):
+    one = client.get(f"/api/v1/users/{account.id}", headers=supervisor)
+    assert one.status_code == 200 and one.json()["email"] == account.email and "password" not in one.json()
+    assert client.get("/api/v1/users/999999", headers=supervisor).status_code == 404
+
+
 def test_a_role_change_works_at_once(browser, client, admin, account):
     sign_in(browser, account.email, account.password)
+    own_password(browser, account)
     assert browser.get("/api/v1/users").status_code == 403
     client.patch(f"/api/v1/users/{account.id}", headers=admin, json={"role": "SUPERVISOR"})
     assert browser.get("/api/v1/users").status_code == 200

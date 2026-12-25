@@ -22,11 +22,12 @@ import { StatCard } from '@/components/cards/StatCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useToast } from '@/context/ToastContext';
 import { EditOnly } from '@/components/cases/EditOnly';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
-import { formatEvidenceTime, words } from '@/lib/utils';
+import { formatEvidenceTime, many, words } from '@/lib/utils';
 import { EntityChip } from '@/components/cases/EntityChip';
 
 const ENTITY_TYPE_LABEL = {
@@ -47,6 +48,8 @@ const STATE_LABEL = {
   insufficient: 'Too few accepted items to analyse',
 };
 
+const FILE_STATE = { UPLOADED: 'waiting to be read', PROCESSING: 'being read', FAILED: 'could not be read' };
+
 /**
  * Case overview — the central investigation workspace.
  *
@@ -57,16 +60,17 @@ const STATE_LABEL = {
  * invented progress, no fake percentages.
  */
 export function CaseOverviewPage() {
-  const { caseFile: c } = useCaseFile();
+  const { caseFile: c, reload: reloadCase } = useCaseFile();
   const toast = useToast();
   const counts = c.counts || {};
   const [running, setRunning] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const { data: status } = useCnaResource(
+  const { data: status, reload: reloadStatus } = useCnaResource(
     () => analysisService.getAnalysisStatus(c.id),
     [c.id, reloadKey]
   );
+  useAutoRefresh(reloadStatus, 15);
 
   const runIntelligence = async () => {
     setRunning(true);
@@ -75,6 +79,7 @@ export function CaseOverviewPage() {
       const { kind, text } = describeRun(res);
       toast[kind](text);
       setReloadKey((k) => k + 1);
+      reloadCase();
     } catch (err) {
       toast.error(err.message || 'Analysis run failed.');
     } finally {
@@ -142,24 +147,20 @@ export function CaseOverviewPage() {
       {/* pipeline state strip */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-line bg-slate-50/70 px-4 py-2.5">
         <span className="text-[12px] font-medium text-navy-700">
-          {STATE_LABEL[status?.state] || 'Loading pipeline state…'}
+          {STATE_LABEL[status?.state] || 'Loading…'}
         </span>
-        {status?.graph_version && (
-          <span className="figure text-[10.5px] text-navy-400">snapshot {status.graph_version}</span>
-        )}
-        {status?.documents?.total != null && (
-          <span className="text-[10.5px] text-navy-400">
-            {status.documents.total} document(s)
-            {Object.entries(status.documents.by_status || {}).map(([k, v]) => (
-              <span key={k}> · {v} {k}</span>
-            ))}
+        {status?.documents?.total > 0 && (
+          <span className="text-[11px] text-navy-400">
+            {[
+              many(status.documents.total, 'file'),
+              ...Object.entries(status.documents.by_status || {})
+                .filter(([k]) => k !== 'PROCESSED')
+                .map(([k, v]) => `${v} ${FILE_STATE[k] || words(k)}`),
+            ].join(' · ')}
           </span>
         )}
-        {status?.findings && (
-          <span className="text-[10.5px] text-navy-400">
-            {status.findings.current} current finding(s)
-            {status.findings.stale > 0 && ` · ${status.findings.stale} stale`}
-          </span>
+        {status?.findings?.current > 0 && (
+          <span className="text-[11px] text-navy-400">{many(status.findings.current, 'finding')}</span>
         )}
         {(status?.state === 'stale' || status?.state === 'not-analyzed') && counts.entities > 0 && (
           <EditOnly>

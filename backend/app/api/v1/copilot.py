@@ -43,7 +43,7 @@ router = APIRouter(tags=["copilot"])
 # ------------------------------------------------------------------ platform
 @router.get("/copilot", response_model=CopilotStatus,
             summary="Copilot capability status")
-def copilot_status() -> CopilotStatus:
+def copilot_status(_: CurrentUser = Depends(get_current_user)) -> CopilotStatus:
     return CopilotStatus(
         capability="investigator copilot",
         stage="stage-5",

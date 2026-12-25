@@ -27,7 +27,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, documentService, V1Error } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
-import { cn, formatEvidenceTime, words } from '@/lib/utils';
+import { cn, formatEvidenceTime, foundBy, many, words } from '@/lib/utils';
 
 /**
  * Case-level review queue — the five sections of work waiting on a human
@@ -100,6 +100,12 @@ export function CaseReviewPage() {
   );
 
   useAutoRefresh(reload); // items disappear here once a teammate decides them
+  const { data: status, reload: reloadStatus } = useCnaResource(
+    useCallback(() => analysisService.getAnalysisStatus(c.id), [c.id]),
+    [c.id, q?.total_pending]
+  );
+  useAutoRefresh(reloadStatus, 15); // a teammate may run the analysis
+  const analysed = status?.state === 'up-to-date';
 
   const act = async (label, fn) => {
     setBusy(label);
@@ -121,6 +127,7 @@ export function CaseReviewPage() {
       const { kind, text } = describeRun(res);
       toast[kind](text);
       reload();
+      reloadStatus();
     } catch (err) {
       toast.error(err.message || 'Analysis run failed.');
     } finally {
@@ -139,11 +146,11 @@ export function CaseReviewPage() {
         <div>
           <h2 className="font-display text-[17px] text-navy-900">Review queue</h2>
           <p className="text-[12px] text-navy-400">
-            {q?.total_pending ?? 0} decision(s) waiting in this case — every row is tied to its source document.
+            {many(q?.total_pending ?? 0, 'decision')} waiting in this case. Every row says where it comes from.
           </p>
         </div>
         <EditOnly>
-          <Button variant={emptyQueue ? 'primary' : 'outline'} icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
+          <Button variant={emptyQueue && !analysed ? 'primary' : 'outline'} icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
             Run analysis
           </Button>
         </EditOnly>
@@ -153,8 +160,16 @@ export function CaseReviewPage() {
         <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-4 py-3">
           <ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
           <p className="text-[12.5px] text-emerald-800">
-            Everything is reviewed. Run the analysis now: it uses exactly the accepted data of this
-            case, and its findings appear on the Intelligence and Reports tabs.
+            {analysed ? (
+              <>
+                Everything is reviewed and analysed, with {many(status.findings?.current ?? 0, 'finding')}.{' '}
+                <Link to={`/cases/${c.id}/investigation`} className="font-semibold underline">
+                  See the results
+                </Link>
+              </>
+            ) : (
+              'Everything is reviewed. Run the analysis now: it uses exactly the accepted data of this case, and its findings appear on the Intelligence and Reports tabs.'
+            )}
           </p>
         </div>
       )}
@@ -180,7 +195,7 @@ export function CaseReviewPage() {
                 </p>
                 <div className="mt-1 flex items-center gap-2">
                   <Confidence value={e.confidence} />
-                  <span className="figure text-[10px] text-navy-300">{e.extraction_method}</span>
+                  <span className="figure text-[10px] text-navy-300">{foundBy(e.extraction_method)}</span>
                 </div>
               </div>
               <RowActions
@@ -305,7 +320,6 @@ export function CaseReviewPage() {
                 <p className="mt-0.5 text-[11px] text-navy-400">
                   {cl.event_time ? `${formatEvidenceTime(cl.event_time)} · ` : ''}
                   {cl.source_document && <span>{cl.source_document}</span>}
-                  {cl.evidence_type && <span className="figure text-navy-300"> · {cl.evidence_type}</span>}
                 </p>
               </li>
             ))}
@@ -329,7 +343,7 @@ export function CaseReviewPage() {
                 <p className="text-[13px] font-medium text-navy-800">{f.title}</p>
                 <div className="flex items-center gap-1.5">
                   {f.severity && <Badge variant={f.severity === 'HIGH' ? 'danger' : 'warning'}>{f.severity}</Badge>}
-                  {!f.is_current && <Badge variant="default">stale snapshot</Badge>}
+                  {!f.is_current && <Badge variant="default">earlier analysis</Badge>}
                   <Link to={`/cases/${c.id}/contradictions`} className="text-[11.5px] font-medium text-navy-500 hover:text-navy-900">
                     Details →
                   </Link>

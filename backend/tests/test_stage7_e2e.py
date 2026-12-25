@@ -186,7 +186,9 @@ def test_stage7_full_lifecycle(client, auth):
                    "text/plain").status_code == 201
     assert _upload(client, auth, case_id, "cdr.csv", DOC_B,
                    "text/csv").status_code == 201
-    assert _lifecycle(client, auth, case_id)["workflow_state"] == "UPLOADING"
+    # the reader may already be done with the first file by now
+    assert _lifecycle(client, auth, case_id)["workflow_state"] in (
+        "UPLOADING", "PROCESSING", "REVIEW_REQUIRED")
 
     # 3 — PROCESS: real job, real stages, no fake progress
     r = client.post(f"/api/v1/cases/{case_id}/process", headers=auth)

@@ -12,6 +12,17 @@ from ..security.rbac import CurrentUser
 logger = logging.getLogger("nexus.auth")
 
 
+def audit_row(current: CurrentUser | None, action: str,
+              resource_type: str | None = None,
+              resource_id: str | None = None,
+              metadata: dict | None = None) -> AuditLog:
+    """A row for the audit table, to be saved together with what it tells."""
+    return AuditLog(
+        user_id=current.user.id if current else None,
+        action=action, resource_type=resource_type, resource_id=resource_id,
+        meta=metadata)   # attribute is `meta` (column name "metadata")
+
+
 def record_audit(db, current: CurrentUser | None, action: str,
                  resource_type: str | None = None,
                  resource_id: str | None = None,
@@ -21,11 +32,7 @@ def record_audit(db, current: CurrentUser | None, action: str,
     The actor is the signed-in user — never a value supplied by the client.
     """
     try:
-        db.add(AuditLog(
-            user_id=current.user.id if current else None,
-            action=action, resource_type=resource_type, resource_id=resource_id,
-            meta=metadata,   # attribute is `meta` (column name "metadata")
-        ))
+        db.add(audit_row(current, action, resource_type, resource_id, metadata))
         db.commit()
     except Exception as exc:  # noqa: BLE001 — audit must not break the request
         db.rollback()

@@ -37,7 +37,7 @@ export const ENTITY_TYPES = {
   phone_number: { label: 'Phone number', icon: Phone, color: 'var(--data-sky)' },
   bank_account: { label: 'Bank account', icon: Landmark, color: 'var(--data-violet)' },
   vehicle: { label: 'Vehicle', icon: Car, color: 'var(--data-amber)' },
-  address: { label: 'Address', icon: MapPin, color: 'var(--data-rose)' },
+  address: { label: 'Place', icon: MapPin, color: 'var(--data-rose)' },
   asset: { label: 'Asset', icon: Package, color: 'var(--data-neutral)' },
 };
 

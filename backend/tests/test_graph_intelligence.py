@@ -363,7 +363,7 @@ def _case_id_by_number(client, headers, number):
     for c in r.json():
         if c["case_number"] == number:
             return c["id"]
-    pytest.skip(f"{number} not present in this database")
+    pytest.fail(f"{number} is missing from the demo data")
 
 
 @pytest.fixture(scope="session")
@@ -544,17 +544,10 @@ class TestFindingsLifecycle:
         assert r.json()["error"]["code"] == "FINDING_NOT_FOUND"
 
     def test_review_wrong_case_rejected(self, client, investigator, case1, case4):
-        from sqlalchemy import select
-        from app.models import GraphFinding
-
-        db = SessionLocal()
-        f = db.execute(select(GraphFinding).where(GraphFinding.case_id == case4,
-                                                  GraphFinding.status == "ACTIVE")
-                       ).scalars().first()
-        db.close()
-        if f is None:
-            pytest.skip("no active finding in case 4 for this test")
-        r = client.post(f"/api/v1/cases/{case1}/graph/findings/{f.id}/review",
+        client.post(f"/api/v1/cases/{case4}/graph/analyze", headers=investigator)
+        found = client.get(f"/api/v1/cases/{case4}/graph/findings", headers=investigator).json()["current_findings"]
+        active = next(f["id"] for f in found if f["status"] == "ACTIVE")
+        r = client.post(f"/api/v1/cases/{case1}/graph/findings/{active}/review",
                         headers=investigator, json={})
         assert r.status_code == 404
         assert r.json()["error"]["code"] == "FINDING_NOT_FOUND"
@@ -588,7 +581,8 @@ class TestPathsAPI:
         assert r.status_code == 200
         p = r.json()["paths"][0]
         assert p["path_length"] == 2
-        assert p["explanation"].count("→") >= 2
+        steps = p["explanation"].splitlines()[1:]
+        assert len(steps) == 2 == len(p["forward"]) and "MH14CD5678" in steps[0] and "Aarav Mehta" in steps[1]
 
     def test_no_path_explicit(self, client, investigator, case1):
         ids = self._entity_ids(client, investigator, case1)
@@ -638,21 +632,29 @@ class TestPathsAPI:
                                              "ENTITY_NOT_CONFIRMED")
 
     def test_candidate_id_not_confirmed(self, client, investigator, case1):
-        from sqlalchemy import select
-        from app.models import EntityCandidate
+        from sqlalchemy import func, select
+        from app.models import Document, Entity, EntityCandidate
 
-        db = SessionLocal()
-        from app.models import Entity
-        cand = db.execute(select(EntityCandidate)
-                          .where(EntityCandidate.case_id == case1,
-                                 ~EntityCandidate.id.in_(select(Entity.id)))
-                          .limit(1)).scalars().first()
-        db.close()
-        if cand is None:
-            pytest.skip("no extraction candidate in case 1 for this test")
+        with SessionLocal() as db:
+            # an item nobody has accepted yet, whose number no entity has
+            doc = db.scalar(select(Document.id).where(Document.case_id == case1).limit(1))
+            cand = EntityCandidate(id=max(db.scalar(select(func.max(m.id))) or 0 for m in (Entity, EntityCandidate)) + 5000,
+                                   case_id=case1, document_id=doc, entity_type="person", candidate_name="Nobody Yet",
+                                   extraction_method="test", status="PENDING")
+            db.add(cand)
+            db.commit()
+            waiting = cand.id
+        try:
+            self._not_confirmed(client, investigator, case1, waiting)
+        finally:
+            with SessionLocal() as db:
+                db.delete(db.get(EntityCandidate, waiting))
+                db.commit()
+
+    def _not_confirmed(self, client, investigator, case1, waiting):
         ids = self._entity_ids(client, investigator, case1)
         r = client.get(f"/api/v1/cases/{case1}/graph/paths",
-                       params={"source_entity_id": cand.id,
+                       params={"source_entity_id": waiting,
                                "target_entity_id": ids["Aarav Mehta"]},
                        headers=investigator)
         assert r.status_code == 400

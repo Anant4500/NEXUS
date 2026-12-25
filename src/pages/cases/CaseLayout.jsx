@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Eye, ServerOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -6,6 +6,7 @@ import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SyntheticBanner } from '@/components/layout/SyntheticBanner';
 import { StatusBadge, PriorityBadge } from '@/components/cases/StatusBadge';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { caseService, V1Error } from '@/services/v1';
@@ -20,9 +21,9 @@ export function useCaseFile() {
 }
 
 /**
- * Case file shell: loads the case once and hands it to every tab through
- * context. Sub-resources (entities, evidence, …) are fetched by the tabs
- * themselves, so switching tabs never re-fetches the case header.
+ * Case file shell: loads the case and hands it to every tab through context.
+ * It is loaded again on every change of tab and every quarter of a minute:
+ * the user and their teammates are changing it all the time.
  */
 export function CaseLayout() {
   const { caseId } = useParams();
@@ -32,12 +33,20 @@ export function CaseLayout() {
     () => caseService.getCase(caseId),
     [caseId]
   );
-  const section = v1CaseTabs.find((t) => t.to && t.to === pathname.split('/')[3])?.label;
+  const tab = pathname.split('/')[3] || '';
+  const section = v1CaseTabs.find((t) => t.to && t.to === tab)?.label;
+  const lastTab = useRef(tab);
+  useEffect(() => {
+    if (lastTab.current !== tab) reload();
+    lastTab.current = tab;
+  }, [tab, reload]);
+  useAutoRefresh(reload, 15);
   useDocumentTitle(caseFile ? [caseFile.case_number, section].filter(Boolean).join(' · ') : 'Case');
 
   if (loading && !caseFile) return <PageLoader label={`Loading case ${caseId}…`} />;
 
-  if (error && !caseFile) {
+  // Somebody taken off the team while the case is open must not keep seeing it.
+  if (error && (!caseFile || error.status === 404)) {
     const offline = error instanceof V1Error && error.offline;
     return (
       <div className="py-10">
@@ -46,6 +55,8 @@ export function CaseLayout() {
           description={
             offline
               ? 'NEXUS does not answer at the moment. Try again in a minute.'
+              : error.status === 404
+              ? 'This case does not exist, or you are not on its team.'
               : error.message
           }
           onRetry={reload}

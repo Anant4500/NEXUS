@@ -17,7 +17,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { documentService, V1Error } from '@/services/v1';
-import { cn, formatDateTime, words } from '@/lib/utils';
+import { cn, formatDateTime, foundBy, words } from '@/lib/utils';
 
 const LANGUAGES = { en: 'English', hi: 'Hindi', mr: 'Marathi', ur: 'Urdu' };
 
@@ -113,7 +113,7 @@ export function DocumentReviewPage() {
     const offline = error instanceof V1Error && error.offline;
     return (
       <ErrorState
-        title={offline ? 'Backend unreachable' : 'Document not available'}
+        title={offline ? 'No connection to NEXUS' : 'Document not available'}
         description={offline
           ? 'NEXUS does not answer at the moment. Try again in a minute.'
           : error.message}
@@ -438,7 +438,7 @@ function CandidateRow({ cand, actingId, onAccept, onReject, onDefer }) {
         </p>
         <p className="figure mt-0.5 text-[10.5px] text-navy-400">
           confidence {cand.confidence != null ? `${Math.round(cand.confidence * 100)}%` : '—'}
-          {' · '}{cand.extraction_method}
+          {' · '}{foundBy(cand.extraction_method)}
           {loc && <> · {loc}</>}
           {cand.details?.count > 1 && <> · in {cand.details.count.toLocaleString('en-IN')} rows</>}
           {cand.match && cand.match.status !== 'PENDING' && (

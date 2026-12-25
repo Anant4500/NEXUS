@@ -509,50 +509,10 @@ def test_alembic_upgrade_head_is_idempotent():
     assert before == after
 
 
-def test_alembic_fresh_database_migrates_to_head():
-    """A brand-new empty database reaches head via `alembic upgrade head`
-    with the full schema — the fresh-install path. Requires local
-    superuser access to create a throwaway database; skipped otherwise.
-    """
-    # create a throwaway db via the local postgres superuser
-    dbname = f"nexus_mig_{uuid.uuid4().hex[:10]}"
-    try:
-        created = subprocess.run(
-            ["sudo", "-n", "su", "-", "postgres", "-c",
-             f'psql -tAc "CREATE DATABASE {dbname} OWNER nexus;"'],
-            capture_output=True, text=True, timeout=60)
-        if created.returncode != 0:
-            pytest.skip("cannot create a throwaway database here")
-        url = (f"postgresql+psycopg://nexus:nexus_dev_2026@127.0.0.1:5432/"
-               f"{dbname}")
-        proc = subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", "head"],
-            cwd=os.path.abspath(os.path.join(os.path.dirname(__file__), "..")),
-            env={**os.environ, "DATABASE_URL": url},
-            capture_output=True, text=True, timeout=180)
-        assert proc.returncode == 0, proc.stderr[-800:]
-        import psycopg
-        conn = psycopg.connect(url.replace("postgresql+psycopg://",
-                                           "postgresql://"))
-        tables = {r[0] for r in conn.execute(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema='public'")}
-        assert {"case", "document", "document_processing_job",
-                "alembic_version"} <= tables
-        n_tables = len(tables)
-        conn.close()
-        assert n_tables >= 23
-    finally:
-        subprocess.run(
-            ["sudo", "-n", "su", "-", "postgres", "-c",
-             f'psql -tAc "DROP DATABASE IF EXISTS {dbname};"'],
-            capture_output=True, text=True, timeout=60)
-
-
 def test_alembic_existing_database_preserves_data():
     """Migration on the live (data-filled) database never destroys rows:
-    the count before == after an upgrade run. (upgrade head is covered
-    above; this asserts the data-preservation half explicitly.)"""
+    the count before == after an upgrade run. (An empty
+    database is covered by test_local_data.)"""
     from sqlalchemy import text
     with engine.connect() as conn:
         before = {t: conn.execute(
@@ -676,18 +636,10 @@ def test_pagination_on_cases(client, auth):
 
 
 def test_pagination_on_case_entities(client, auth):
-    # find a case with confirmed entities (the seeded demo case)
-    cases = client.get("/api/v1/cases", headers=auth).json()
-    target = None
-    for c in cases:
-        ents = client.get(f"/api/v1/cases/{c['id']}/entities",
-                          headers=auth)
-        if ents.json():
-            target = (c["id"], ents.json())
-            break
-    assert target is not None, "no case with confirmed entities found"
-    cid, full = target
-    assert len(full) >= 2, "demo case should have several entities"
+    cid = next(c["id"] for c in client.get("/api/v1/cases", headers=auth).json()
+               if c["case_number"] == "CASE-DEMO-END2END-01")
+    full = client.get(f"/api/v1/cases/{cid}/entities", headers=auth).json()
+    assert len(full) >= 17  # other tests may add to it
 
     p = client.get(f"/api/v1/cases/{cid}/entities?limit=1&offset=1",
                    headers=auth)

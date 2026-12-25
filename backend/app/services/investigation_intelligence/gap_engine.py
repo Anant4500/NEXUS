@@ -108,7 +108,7 @@ def detect_gaps(d: Stage4Data, timeline_gaps=None) -> list[GapResult]:
             title=(f"Potential investigation gap: {s.display_name} ↔ "
                    f"{t.display_name} (no direct confirmed link)"),
             summary=(f"{s.display_name} and {t.display_name} are connected "
-                     f"only indirectly ({p.path_length} hops) in the "
+                     f"only indirectly, in {p.path_length} steps, in the "
                      "confirmed graph — no confirmed direct relationship "
                      "exists between them."),
             explanation=[
@@ -127,7 +127,7 @@ def detect_gaps(d: Stage4Data, timeline_gaps=None) -> list[GapResult]:
         for tg in timeline_gaps[:MAX_GAPS_PER_TYPE]:
             out.append(GapResult(
                 gap_type="TIMELINE_GAP",
-                title="Potential investigation gap (timeline)",
+                title=tg.title,
                 summary=tg.summary,
                 explanation=tg.explanation,
                 involved_entity_ids=list(tg.entity_ids),

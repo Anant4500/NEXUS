@@ -24,6 +24,7 @@ import hashlib
 import io
 import os
 import re
+import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -100,6 +101,10 @@ class ObjectStorage(ABC):
     def size(self, key: str) -> int | None: ...
 
 
+# Held while a folder is made and gets its file, or is removed when empty.
+_FOLDERS = threading.Lock()
+
+
 class LocalObjectStorage(ObjectStorage):
     """The local filesystem (development default).
 
@@ -125,17 +130,20 @@ class LocalObjectStorage(ObjectStorage):
     def save(self, key: str, data: bytes, content_type: str | None = None) -> int:
         target = self._path(key)
         tmp = target + ".part"
-        for attempt in range(5):
+        for attempt in range(8):
             try:
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                with open(tmp, "wb") as out:
-                    out.write(data)
+                with _FOLDERS:  # once the file is in it, the folder stays
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    out = open(tmp, "wb")
                 break
-            except (FileNotFoundError, PermissionError):
-                # somebody deleted the last other file, and with it the folder
-                if attempt == 4:
+            except OSError:
+                # Another server process is just removing the folder. Windows
+                # reports that in several ways, and for a moment longer.
+                if attempt == 7:
                     raise
-                time.sleep(0.02)
+                time.sleep(0.02 * 2 ** attempt)
+        with out:
+            out.write(data)
         os.replace(tmp, target)
         return len(data)
 
@@ -151,7 +159,8 @@ class LocalObjectStorage(ObjectStorage):
         if os.path.isfile(target):
             os.remove(target)
         try:
-            os.rmdir(os.path.dirname(target))  # only ever removes an empty folder
+            with _FOLDERS:
+                os.rmdir(os.path.dirname(target))  # only ever removes an empty folder
         except OSError:
             pass
 

@@ -87,3 +87,27 @@ export function formatFileSize(bytes) {
 export function words(code) {
   return String(code ?? '').replace(/_/g, ' ').toLowerCase();
 }
+
+/** many(1, 'file') -> "1 file", many(3, 'file') -> "3 files" */
+export function many(n, one, more = `${one}s`) {
+  return `${Number(n).toLocaleString('en-IN')} ${n === 1 ? one : more}`;
+}
+
+/** 90 -> "90 minutes", 300 -> "5 hours", 57556 -> "40 days" */
+export function lasting(minutes) {
+  if (minutes < 120) return many(Math.round(minutes), 'minute');
+  if (minutes < 2880) return many(Math.round(minutes / 60), 'hour');
+  return many(Math.round(minutes / 1440), 'day');
+}
+
+const FOUND_BY = {
+  pattern: 'recognised by its form',
+  structured: 'from its column',
+  gazetteer: 'a known name',
+  rule: 'from what the line says',
+};
+
+/** How NEXUS came upon an item: "structured:tower_id" -> "from its column". */
+export function foundBy(method) {
+  return FOUND_BY[String(method || '').split(':')[0]] || words(method);
+}

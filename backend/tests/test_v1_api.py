@@ -166,10 +166,7 @@ class TestCases:
     def test_meridian_import_present(self, client, investigator):
         """The existing analysis corpus must be projected into the new model."""
         r = client.get("/api/v1/cases", headers=investigator)
-        mer = [c for c in r.json() if c["case_number"] == "CASE-2026-021"]
-        if not mer:
-            pytest.skip("data/raw corpus absent in this environment")
-        m = mer[0]
+        m = next(c for c in r.json() if c["case_number"] == "CASE-2026-021")
         assert m["counts"]["entities"] >= 15
         assert m["counts"]["relationships"] >= 100
         assert m["counts"]["contradictions"] >= 1

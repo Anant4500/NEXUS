@@ -71,11 +71,13 @@ export function AlertsBell() {
   }, [reload]);
 
   const unread = data?.unread || 0;
-  const opened = () => {
-    setFresh(new Set((data?.items || []).filter((a) => a.unread).map((a) => a.id)));
-    if (!unread) return;
+  // What is on the screen may be half a minute old, so the newest come first.
+  const opened = () => reload().then((latest) => show(latest || data));
+  const show = (list) => {
+    setFresh(new Set((list?.items || []).filter((a) => a.unread).map((a) => a.id)));
+    if (!list?.unread) return;
     // Told to the server first: if that fails, they simply stay unread.
-    alertService.markSeen(data.items[0].id).then(
+    alertService.markSeen(list.items[0].id).then(
       () => setData((d) => d && { ...d, unread: 0, items: d.items.map((a) => ({ ...a, unread: false })) }),
       () => {}
     );

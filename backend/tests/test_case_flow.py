@@ -4,7 +4,9 @@ same time, starting again after an analysis, and rejecting everything.
 
 from __future__ import annotations
 
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -66,6 +68,62 @@ class Work:
 @pytest.fixture()
 def work(client, investigator, case):
     return Work(client, investigator, case)
+
+
+def test_two_people_with_the_same_name(work):
+    """"Not a match" keeps them apart, and is remembered."""
+    work.accept_all(work.upload("On 2026-06-12 18:30, Imran Sheikh was seen at Swargate.\n"))
+    found = work.upload("Imran Sheikh called 9811122233.\n", "b.txt")
+    match = work.get(f"/cases/{work.case}/review/queue")["potential_duplicates"][0]
+    at = f"{API}/documents/{found['document']['id']}/extraction/matches/{match['match_id']}/reject"
+    r = work.client.post(at, headers=work.headers)
+    assert r.status_code == 200 and r.json()["status"] == "REJECTED", r.text
+    assert work.client.post(at, headers=work.headers).status_code == 409
+    assert work.get(f"/cases/{work.case}/review/queue")["potential_duplicates"] == []
+    work.decide("confirm", "entity", [e["id"] for e in found["entities"]])
+    names = [e["canonical_name"] for e in work.get(f"/cases/{work.case}/entities")]
+    assert [n for n in names if n.startswith("Imran")] == ["Imran Sheikh", "Imran Sheikh (B)"]
+
+
+def test_a_dismissed_hypothesis_no_longer_counts(work):
+    work.accept_all(work.upload(FIR))
+    at = f"{API}/cases/{work.case}/investigation/hypotheses"
+    one = work.client.post(at, headers=work.headers, json={"title": "He was somewhere else"}).json()
+    assert work.get(f"/cases/{work.case}")["counts"]["hypotheses"] == 1
+    r = work.client.post(f"{at}/{one['id']}/dismiss", headers=work.headers, json={"note": "He was in hospital"})
+    assert r.status_code == 200 and (r.json()["status"], r.json()["review_note"]) == ("DISMISSED", "He was in hospital")
+    assert work.get(f"/cases/{work.case}")["counts"]["hypotheses"] == 0
+    assert work.client.post(f"{at}/{one['id']}/dismiss", headers=work.headers, json={}).status_code == 409
+
+
+def test_two_people_start_the_analysis_at_the_same_moment(work, monkeypatch):
+    """Both looked for earlier results, found none, and stored everything twice."""
+    from app.services.graph_intelligence import finding_service as network
+    from app.services.investigation_intelligence import finding_service as results
+
+    def slowly(module, name):  # so that they are sure to meet
+        real = getattr(module, name)
+        monkeypatch.setattr(module, name, lambda *a, **k: (time.sleep(0.4), real(*a, **k))[1])
+    slowly(results, "detect_contradictions")
+    slowly(network, "_all_findings")
+    from test_reports import FILES, SAMPLES, accept_everything
+    for name in FILES[2:]:
+        with open(os.path.join(SAMPLES, name), "rb") as fh:
+            work.upload(fh.read(), name)
+    accept_everything(work)
+    ways = ("analysis/run", "analysis/run", "investigation/analyze", "graph/analyze")
+    with ThreadPoolExecutor(len(ways)) as pool:
+        answers = list(pool.map(lambda way: work.client.post(f"{API}/cases/{work.case}/{way}", headers=work.headers), ways))
+    assert [r.status_code for r in answers] == [200] * 4, [r.text[:300] for r in answers]
+    for found in (work.get(f"/cases/{work.case}/investigation/findings"), work.get(f"/cases/{work.case}/graph/findings")):
+        titles = [(f["finding_type"], f["title"], f["summary"]) for f in found["current_findings"]]
+        assert titles and len(titles) == len(set(titles))
+    with SessionLocal() as db:
+        from app.models import CaseAnalysisRun
+        runs = db.query(CaseAnalysisRun).filter(CaseAnalysisRun.case_id == work.case).all()
+    assert sorted(r.version for r in runs) == [1, 2, 3]
+    assert sorted(r.status for r in runs) == ["COMPLETED", "NO_CHANGES", "NO_CHANGES"]
+    assert work.freshness == "up-to-date"
 
 
 def test_analysis_while_items_still_wait_for_review(work):

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { words } from '@/lib/utils';
+import { foundBy, words } from '@/lib/utils';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Network, Sparkles, X, Search, FileSearch, FileText, User, Clock, MapPin, ZoomIn, ZoomOut } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -52,7 +52,9 @@ export function CaseGraphPage() {
         caseService.listRelationships(c.id),
         analysisService.getCaseGraph(c.id).catch(() => null),
       ]);
-      return { entities, relationships, graph };
+      // dated events have no links; they are on the Timeline
+    const linked = new Set(relationships.flatMap((r) => [r.source_entity_id, r.target_entity_id]));
+    return { entities: entities.filter((e) => e.entity_type !== 'event' || linked.has(e.id)), relationships, graph };
     },
     [c.id]
   );
@@ -64,7 +66,6 @@ export function CaseGraphPage() {
   const [typeFilter, setTypeFilter] = useState(null);
   const [relFilter, setRelFilter] = useState(null);
   const [minConfidence, setMinConfidence] = useState(0);
-  const [layoutMode, setLayoutMode] = useState('force');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -285,7 +286,7 @@ export function CaseGraphPage() {
             </Button>
           )}
           <span className="ml-auto text-[11px] text-navy-400">
-            <span className="figure">{nodes.length}</span>/{data.entities.length} nodes · <span className="figure">{edges.length}</span>/{data.relationships.length} edges
+            <span className="figure">{nodes.length}</span> of {data.entities.length} items · <span className="figure">{edges.length}</span> of {data.relationships.length} links
           </span>
         </div>
 
@@ -296,9 +297,7 @@ export function CaseGraphPage() {
           onSelect={setSelected}
           onEdgeSelect={setSelectedEdge}
           highlightIds={highlightIds}
-          layoutMode={layoutMode}
-          onLayoutMode={setLayoutMode}
-          height="h-[520px]"
+          height="h-[600px]"
         />
         {highlight && (
           <div className="flex items-center justify-between gap-2 border-t border-line-soft bg-slate-50 px-4 py-2">
@@ -458,7 +457,7 @@ export function CaseGraphPage() {
                   <p className="label-micro mb-1">Supporting evidence</p>
                   <p className="text-[12px] text-navy-700">
                     From <span className="font-medium">{prov.source_document_name}</span>
-                    {prov.extraction_method && <span className="figure ml-1 text-[10px] text-navy-400">({prov.extraction_method})</span>}
+                    {prov.extraction_method && <span className="figure ml-1 text-[10px] text-navy-400">({foundBy(prov.extraction_method)})</span>}
                   </p>
                   {selectedEdgeRow.metadata?.records?.map((f) => (
                     <div key={f.candidate_id} className="mt-1 text-[12px] text-navy-600">
@@ -501,7 +500,7 @@ export function CaseGraphPage() {
         )}
 
         <Card>
-          <CardHeader title="Entities" subtitle={`${nodes.length} in this case`} />
+          <CardHeader title="Entities" subtitle={`${nodes.length} in the graph`} />
           <ul className="max-h-64 divide-y divide-line-soft overflow-y-auto">
             {nodes.map((n) => (
               <li key={n.id}>

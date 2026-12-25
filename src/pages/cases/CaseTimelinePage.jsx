@@ -19,7 +19,8 @@ import { formatEvidenceTime, words } from '@/lib/utils';
  * a real filter, no invented rows. Times are shown exactly as the evidence
  * states them.
  */
-const TYPES = { call: 'Calls and messages', transfer: 'Money transfers', location: 'Places' };
+const TYPES = { call: 'Calls and messages', transfer: 'Money transfers', location: 'Places', extracted: 'Read from text' };
+const KIND = { extracted: 'text' };
 
 export function CaseTimelinePage() {
   const { caseFile: c } = useCaseFile();
@@ -60,7 +61,7 @@ export function CaseTimelinePage() {
       header: 'When',
       render: (e) => <span className="figure text-[11.5px] text-navy-600">{formatEvidenceTime(e.timestamp)}</span>,
     },
-    { key: 'event_type', header: 'Type', render: (e) => <Badge variant="teal">{words(e.event_type)}</Badge> },
+    { key: 'event_type', header: 'Type', render: (e) => <Badge variant="teal">{KIND[e.event_type] || words(e.event_type)}</Badge> },
     {
       key: 'description',
       header: 'Event',
@@ -106,6 +107,8 @@ export function CaseTimelinePage() {
         </div>
       )}
       <DataTable
+        bare
+        className="mt-4 border-t border-line"
         columns={columns}
         pageSize={25}
         data={filtered}

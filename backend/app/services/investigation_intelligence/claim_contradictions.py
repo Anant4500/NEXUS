@@ -34,8 +34,9 @@ import datetime as _dt
 import re
 
 from .contradiction_engine import (ContradictionResult, haversine_km,
-                                   MAX_CONTRADICTIONS, when)
+                                   MAX_CONTRADICTIONS)
 from .data import ClaimRecord, Stage4Data
+from .wording import when
 
 _EPOCH = _dt.datetime.min.replace(tzinfo=_dt.timezone.utc)
 
@@ -145,10 +146,10 @@ def detect_claim_contradictions(d: Stage4Data):
                                       f"{dist:.1f} km apart "
                                       f"{delta_min:.0f} minute(s) apart."),
                         explanation=[
-                            f"Evidence {a.evidence_id} claims {subject} was at "
-                            f"{name_a} at {a.event_time.isoformat()}.",
-                            f"Evidence {b.evidence_id} claims {subject} was at "
-                            f"{name_b} at {b.event_time.isoformat()}.",
+                            f"One record says {subject} was at {name_a}, "
+                            f"{when(a.event_time)}.",
+                            f"Another says {subject} was at {name_b}, "
+                            f"{when(b.event_time)}.",
                             f"Same confirmed entity, near-identical time "
                             f"({delta_min:.0f} min apart), different confirmed "
                             f"locations." + (f" Distance {name_a} ↔ {name_b}: "
@@ -196,12 +197,10 @@ def detect_claim_contradictions(d: Stage4Data):
                                  f"with different objects within "
                                  f"{delta_min:.0f} minute(s)."),
                         explanation=[
-                            f"Evidence {a.evidence_id} records "
-                            f"{subject} {predicate} {obj_a} at "
-                            f"{a.event_time.isoformat()}.",
-                            f"Evidence {b.evidence_id} records "
-                            f"{subject} {predicate} {obj_b} at "
-                            f"{b.event_time.isoformat()}.",
+                            f"One record says {subject} {predicate} {obj_a}, "
+                            f"{when(a.event_time)}.",
+                            f"Another says {subject} {predicate} {obj_b}, "
+                            f"{when(b.event_time)}.",
                             "Same confirmed entity and predicate, near-"
                             "identical time, different recorded objects.",
                             "Potential evidence contradiction — requires "

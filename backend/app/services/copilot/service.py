@@ -87,9 +87,6 @@ def suggest_questions(ctx) -> list[str]:
     if d.claims or d.evidence:
         out.append("What contradictions are there?")
     out.append("What is missing from the case?")
-    if d.evidence:
-        out.append(f"What is E{d.evidence[0].id}?")
-        out.append(f"What happens if we remove E{d.evidence[0].id}?")
     out.append("What are the competing hypotheses?")
     out.append("Summarize the case")
     seen, res = set(), []

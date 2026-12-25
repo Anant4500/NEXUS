@@ -61,6 +61,22 @@ def test_what_happened_before_joining_is_not_told(client, investigator, investig
     assert bell(investigator_b, "files")[0]["title"] == "late.txt is ready to review"
 
 
+def test_a_finished_file_and_its_alert_are_saved_together(client, investigator, investigator_b, case, lead, bell, monkeypatch):
+    """The alert used to be written a moment after the file was finished. If
+    the program stopped in between, nobody ever heard of the file."""
+    from app.services import case_processing
+    join(client, investigator, case)
+    seen = []
+    settle = case_processing.settle
+
+    def look_first(db, *a, **k):  # the first thing that happens after the file is saved
+        seen.append([x["title"] for x in bell(investigator_b, "files")])
+        return settle(db, *a, **k)
+    monkeypatch.setattr(case_processing, "settle", look_first)
+    lead.upload("Kavita Rane was seen at Katraj.\n", "a.txt")
+    assert ["a.txt is ready to review"] in seen
+
+
 def test_leaving_a_team_ends_its_alerts(client, investigator, investigator_b, case, lead, bell):
     join(client, investigator, case)
     lead.upload("Kavita Rane was seen at Katraj.\n", "a.txt")

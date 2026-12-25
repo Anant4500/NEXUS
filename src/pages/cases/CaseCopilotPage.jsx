@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { many } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 import {
   ArrowUp, Bot, ExternalLink, FileText, GitBranch, Info, Lightbulb,
@@ -118,7 +119,7 @@ function StructuredFacts({ data }) {
   }
   if (data?.edges_removed != null) {
     rows.push(['simulation',
-      `${data.edges_removed} edge(s) would be removed — simulation only, nothing changed`]);
+      `${many(data.edges_removed, 'link')} would be lost. Nothing was changed.`]);
   }
   if (data?.hits?.length) {
     rows.push(['search hits', data.hits.slice(0, 6).map((h) => h.label).join(' · ')]);
@@ -194,10 +195,10 @@ export function CaseCopilotPage() {
     <div className="space-y-5">
       <PageHeader
         title="Copilot"
-        description="Ask about the confirmed records of this case — people, links, timeline, locations, contradictions, gaps and what-if simulation. Every answer cites the records behind it; the engine is deterministic and uses neutral, reviewable language."
+        description="Ask about the accepted records of this case: people, links, events, places, contradictions and gaps. Every answer names the records behind it."
         actions={
           <Badge variant={activeProvider?.active ? 'success' : 'warning'} dot>
-            engine: {activeProvider?.name || status?.active || '—'}
+            {activeProvider?.model ? 'Wording by an AI model, facts from the case' : 'Straight from the case, no AI model'}
           </Badge>
         }
       />
@@ -206,9 +207,7 @@ export function CaseCopilotPage() {
         <CardHeader
           title="Ask"
           subtitle="English, हिन्दी, मराठी or اردو — the answer comes back in the language you ask"
-          actions={activeProvider?.model
-            ? <Badge variant="neutral">{activeProvider.model}</Badge>
-            : <Badge variant="neutral">no LLM key configured</Badge>}
+          actions={activeProvider?.model && <Badge variant="neutral">{activeProvider.model}</Badge>}
         />
         <div className="space-y-3 p-4 pt-1">
           <div className="flex items-end gap-2">
@@ -229,7 +228,7 @@ export function CaseCopilotPage() {
             </Button>
           </div>
           <p className="figure text-[10.5px] text-navy-300">
-            {question.length}/500 · Ctrl/⌘+Enter to ask · read-only — asking never writes to the case
+            {question.length}/500 · Ctrl/⌘+Enter to ask · asking changes nothing in the case
           </p>
 
           {!forbidden && suggested.length > 0 && (
@@ -268,7 +267,6 @@ export function CaseCopilotPage() {
         <Card>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-5 py-3">
             <Badge variant={st.variant} dot>{st.label}</Badge>
-            <Badge variant="neutral">{answer.intent}</Badge>
             {answer.data?.question_language && answer.data.question_language !== 'en' && (
               <Badge variant="info">
                 asked in {LANGUAGE_NAMES[answer.data.question_language] || answer.data.question_language}
@@ -325,11 +323,11 @@ export function CaseCopilotPage() {
                 )}
               </div>
               <div>
-                <p className="label-micro">Provider</p>
-                <p className="mt-0.5 text-[12px] text-navy-600">{answer.provider}</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-navy-400">
-                  Deterministic engine over confirmed records — no language model was used to
-                  generate the facts above.
+                <p className="label-micro">Where it comes from</p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-navy-400">
+                  {answer.provider === 'deterministic'
+                    ? 'Put together from the accepted records of the case. No AI model was used.'
+                    : 'The facts come from the accepted records of the case; an AI model wrote the sentences.'}
                 </p>
               </div>
             </div>

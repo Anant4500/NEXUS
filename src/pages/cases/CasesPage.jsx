@@ -172,7 +172,7 @@ export function CasesPage() {
         <div>
           <PageHeader
             title="Cases"
-            description="Live case files served by the platform API."
+            description="The cases you can work on."
             actions={<Button variant="outline" icon={ServerOff} onClick={reload}>Retry</Button>}
           />
           <ErrorState
@@ -185,14 +185,14 @@ export function CasesPage() {
     }
     return (
       <div>
-        <PageHeader title="Cases" description="Live case files served by the platform API." />
+        <PageHeader title="Cases" description="The cases you can work on." />
         <ErrorState title="Could not load cases" description={error.message} onRetry={reload} />
       </div>
     );
   }
 
   return (
-    <div>
+    <div className="space-y-5">
       <PageHeader
         title="Cases"
         description="The cases you can work on. Open one for its evidence, entities, timeline and network."

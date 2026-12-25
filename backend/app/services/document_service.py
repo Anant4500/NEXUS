@@ -31,7 +31,7 @@ from ..models import (Case, Document, DocumentExtraction, Entity, EntityCandidat
                       EntityMatchSuggestion, Evidence, EvidenceClaim, Location,
                       Relationship, RelationshipCandidate, TimelineEvent, User)
 from ..security.rbac import CurrentUser
-from .auth_service import record_audit
+from .auth_service import audit_row, record_audit
 from . import identifiers, table_extraction
 from .document_processor import ProcessingError, extract_content
 from .entity_extraction import (ExtractionError, ExtractionResult,
@@ -228,6 +228,12 @@ def process_document(doc_id: int) -> dict:
                 (doc.processed_at - doc.processing_started_at).total_seconds(), 2)
         doc.page_count = (len(content.pages)
                           if content.kind in ("pdf", "image") else None)
+        # in one go with the result, so that nobody misses the alert
+        db.add(audit_row(_uploader_current(db, doc), "DOCUMENT_PROCESSING_COMPLETED",
+                         "document", str(doc.id),
+                         {"case_id": doc.case_id,
+                          "entities": len(result.entities),
+                          "relationships": len(result.relationships)}))
         db.commit()
         # stage 7: settle the case lifecycle from the real counts (the
         # upload auto-process path has no case job to do it)
@@ -238,11 +244,6 @@ def process_document(doc_id: int) -> dict:
             db.rollback()
             logger.warning("Post-processing settle failed for case %s: %s",
                            case.id, exc)
-        record_audit(db, _uploader_current(db, doc), "DOCUMENT_PROCESSING_COMPLETED",
-                     "document", str(doc.id),
-                     {"case_id": doc.case_id,
-                      "entities": len(result.entities),
-                      "relationships": len(result.relationships)})
         logger.info("Document %s processed: %d entities, %d relationships (%s)",
                     doc.id, len(result.entities), len(result.relationships), provider.name)
         return {"document_id": doc_id, "status": "PROCESSED",
@@ -275,9 +276,9 @@ def _fail_fresh(doc_id: int, message: str) -> None:
                 doc.processing_seconds = round(
                     (datetime.now(timezone.utc) - doc.processing_started_at
                      ).total_seconds(), 2)
+            db.add(audit_row(_uploader_current(db, doc), "DOCUMENT_PROCESSING_FAILED",
+                             "document", str(doc.id), {"case_id": doc.case_id, "error": message[:500]}))
             db.commit()
-            record_audit(db, _uploader_current(db, doc), "DOCUMENT_PROCESSING_FAILED",
-                         "document", str(doc.id), {"case_id": doc.case_id, "error": message[:500]})
     finally:
         db.close()
 

@@ -156,6 +156,7 @@ def get_paths(db: Session, case_id: int, source_entity_id: int,
                        for n in p.node_ids],
              "relationship_types": p.relationship_types,
              "relationship_ids": p.relationship_ids,
+             "forward": p.forward,
              "evidence_count": p.evidence_count,
              "explanation": p.explanation}
             for p in results],

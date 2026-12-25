@@ -369,8 +369,7 @@ class TestGeminiValidation:
 
     def test_not_configured_reports_honestly(self, ctx):
         g = GeminiProvider()
-        if g.configured():
-            pytest.skip("gemini is configured in this environment")
+        assert not g.configured()  # conftest switches every language model off
         i = CopilotQuestionParser(ctx).parse("What is E1?")
         a = g.answer(ctx, i)
         assert a.provider == "deterministic"

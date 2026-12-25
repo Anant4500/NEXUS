@@ -5,6 +5,7 @@
  * The API owns the canonical names; these maps only pick the closest existing
  * visual treatment so the graph renders with the established palette.
  */
+import { words } from './utils';
 
 export const V1_ENTITY_TYPE_KEYS = {
   person: 'person',
@@ -35,7 +36,6 @@ export function toGraphNode(entity, degree = 0) {
     id: entity.id,
     name: entity.canonical_name,
     type: V1_ENTITY_TYPE_KEYS[entity.entity_type || entity.type] || 'asset',
-    resolution: 'unverified',
     connections: degree,
     apiType: entity.entity_type || entity.type,
     aliases: entity.aliases || [],
@@ -52,7 +52,7 @@ export function toGraphEdge(rel) {
     sourceId: rel.source_entity_id,
     targetId: rel.target_entity_id,
     type: V1_RELATIONSHIP_CATEGORY[rel.relationship_type] || 'associate',
-    label: count > 1 ? `${rel.relationship_type} ×${count}` : rel.relationship_type,
+    label: count > 1 ? `${words(rel.relationship_type)} ×${count}` : words(rel.relationship_type),
     strength: 50 + Math.min(150, 25 * Math.log2(count || 1)),
     confidence: rel.confidence,
     metadata: rel.metadata,

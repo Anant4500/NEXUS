@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 
 import networkx as nx
 
+from ..core.case_lock import one_at_a_time
 from ..core.errors import ApiError
 from ..models import (AuditLog, Case, CaseAnalysisRun, Document, Entity,
                       EntityCandidate, EntityMatchSuggestion, Evidence,
@@ -91,40 +92,33 @@ def _stage4_state(db: Session, case: Case) -> dict:
         .limit(1))
     if insufficient:
         state = "insufficient"
-        reason = ("No confirmed entities/relationships in this case — "
-                  "analysis needs confirmed graph data.")
+        reason = ("There is nothing to analyse yet. Accept some items and the "
+                  "links between them first.")
         analyzed = False
     elif latest_run is None:
         # Pre-Stage-7 case: no persisted run — infer from findings.
         if current_rows:
             state = "up-to-date"
-            reason = (f"{len(current_rows)} finding(s) for the current "
-                      f"confirmed-data snapshot {version}.")
+            reason = "The results below are for the accepted data as it is now."
         elif stale_rows:
             state = "stale"
-            reason = (f"Confirmed data changed since the last analysis "
-                      f"({len(stale_rows)} stale finding(s) kept) — "
-                      "re-analyze to refresh.")
+            reason = ("The accepted data has changed since the last analysis. "
+                      "Run it again.")
         else:
             state = "not-analyzed"
-            reason = "No investigation analysis has been run for this case."
+            reason = "This case has not been analysed yet."
         analyzed = bool(current_rows)
     elif latest_run.graph_version == version:
         state = "up-to-date"
         analyzed = True
-        reason = (f"Run #{latest_run.version} "
-                  f"({latest_run.findings_count} finding(s)) covers the "
-                  f"current confirmed-data snapshot {version}."
-                  + (f" {len(stale_rows)} finding(s) from earlier "
-                     "snapshots are kept as stale." if stale_rows else ""))
+        reason = ("The results below are for the accepted data as it is now."
+                  + (" Results of earlier analyses are kept as history."
+                     if stale_rows else ""))
     else:
         state = "stale"
         analyzed = False
-        reason = (f"The accepted data, or the analysis itself, changed after run #{latest_run.version} "
-                  f"(data version {version[:12]}… vs analyzed "
-                  f"{latest_run.graph_version[:12]}…) — "
-                  f"{len(stale_rows)} finding(s) from the previous "
-                  "snapshot are kept as stale; recalculate to rebuild.")
+        reason = ("The accepted data, or the way NEXUS analyses it, has changed "
+                  "since the last analysis. Run it again.")
     return {
         "state": state,
         "graph_version": version,
@@ -753,6 +747,7 @@ def graph_payload(db: Session, case: Case,
 
 # --------------------------------------------------------- run + status
 
+@one_at_a_time
 def run_full_analysis(db: Session, case: Case, current: User,
                       audit_action: str = "ANALYSIS_RUN") -> dict:
     """ONE call the case workspace uses to run all intelligence.

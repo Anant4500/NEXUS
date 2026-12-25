@@ -176,25 +176,40 @@ Built for a public website from the start:
 
 **Known limits:** a case cannot be closed or reopened from the screens yet. The audit trail records who did what, but it is not protected against somebody who can change the database itself.
 
-### Step 9: Full test
+### Step 9: Full test ✅ Done
 
-- Move the automated tests to the new login and a temporary database, and repair the tests that are themselves broken.
-- Run everything, then walk through the whole workflow in a real browser with two investigators.
-- Repair or remove the old check scripts (`scripts/verify.py` and the live checks). They still ask for addresses that no longer exist.
+- **One command checks everything:** double-click `check.bat`. It takes about two minutes, works on temporary data only, and NEXUS may keep running meanwhile. It builds the web app, runs all automated tests, and then installs a fresh NEXUS with the settings of the live site and works a whole case on it as five people, partly at the same moment (55 checks).
+- **The automated tests** use the new login and a database of their own (since steps 2 and 3). New: none is skipped any more, none depends on luck or on the order, and each of the 108 addresses of the backend is tested.
+- **Old check scripts removed.** Six scripts that asked for logins and addresses that no longer exist. The check above replaces them.
+- **Two investigators worked a case in the browser,** on a fresh installation, from the first sign-in to the report. Found and fixed:
+  - **The Copilot and the path search could turn a link around:** "9000022202 owns Sameer Katkar", or the wrong person as the caller. Every link is now told the way it was recorded.
+  - Two people starting the analysis at the same moment stored every finding twice.
+  - The overview still said "0 entities, upload your first document" after everything was done. An open case now follows the work of the whole team by itself, and closes when somebody is taken off the team.
+  - Half of all findings were noise: a call and its place in the same row of a call record were reported as a coincidence.
+  - The Reports tab hid the suspicious patterns behind that noise, and always said that there were no hypotheses and no gaps.
+  - The graph was too small to read and did not show who called whom. It now has arrows and names that fit.
+  - A temporary password gave full access until it was changed; only the screen insisted on changing it.
+  - An upload could fail when somebody else was deleting a file at that moment.
+  - Uploads of two people taking turns gave one alert for every single file.
+- **The same files always give the same result,** word for word. This is now tested too.
+
+**Result:** 714 automated tests and 55 live checks pass.
+
+**Known limits:** all of this was tested with SQLite on this PC. The tests run on PostgreSQL in step 11, before the site goes live. A case analysed before this step shows "Analysis out of date" once, because the analysis has changed; run it again.
 
 ### Step 10: Documentation
 
 - Rewrite the README and setup files, remove old demo passwords, and update the blueprint report.
-- Bring `docs/` up to date. It still describes the removed addresses.
+- Bring `docs/` up to date. It still describes the removed addresses and check scripts.
 - Take the two old database files with made-up data (`backend/nexus_dev.db`, `backend/tests/nexus_test.db`) out of the repository.
 
 ### Step 11: Go live
 
 - Choose where to host NEXUS and its web address.
-- Use **PostgreSQL** on the live site instead of the SQLite file, so that many people can work at once. The app already supports both; the full test suite must first pass on PostgreSQL.
+- Use **PostgreSQL** on the live site instead of the SQLite file, so that many people can work at once. The app already supports both; the full check must first pass on PostgreSQL, above all the parts where several people work at once.
 - Turn on HTTPS, production settings and automatic daily backups of the database and the evidence files.
 - Install Tesseract with its language files on the server.
-- Leave demo users and demo cases out, and create your real administrator.
+- Leave demo users and demo cases out, and create your real administrator. Today the demo cases are also added to a live installation; that has to be switched off.
 - **Decide about the licence of PyMuPDF**, the part that makes the PDFs and reads scanned PDF pages. It is free under the AGPL, which can oblige you to give NEXUS's source code to its users. Otherwise buy its commercial licence, or replace it.
 - **Decide about the maps.** The streets come from OpenStreetMap, which sees which area somebody looks at, but never the case, the names or the pins. For real cases, use a map server of your own or show the pins without streets (`MAP_TILE_URL`).
 - Check security once more on the live address before any real case goes in.

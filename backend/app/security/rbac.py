@@ -24,7 +24,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db, require_db
-from ..core.errors import forbidden, unauthenticated
+from ..core.errors import ApiError, forbidden, unauthenticated
 from ..models import User
 from .sessions import find_session, token_from_request
 
@@ -40,12 +40,23 @@ class CurrentUser:
     session_id: int | None = None   # None for work done by the system
 
 
-def get_current_user(request: Request, db: Session = Depends(get_db)) -> CurrentUser:
+def get_signed_in_user(request: Request, db: Session = Depends(get_db)) -> CurrentUser:
+    """Whoever is signed in, also with a temporary password. Only for the
+    addresses needed to choose a password; all others use get_current_user."""
     require_db(db)
     session = find_session(db, token_from_request(request))
     if session is None or not session.user.is_active:
         unauthenticated()
     return CurrentUser(user=session.user, session_id=session.id)
+
+
+def get_current_user(current: CurrentUser = Depends(get_signed_in_user)) -> CurrentUser:
+    """The person making the request. A temporary password is known to the
+    administrator too, so nothing can be done with it but replace it."""
+    if current.user.must_change_password:
+        raise ApiError("PASSWORD_CHANGE_REQUIRED",
+                       "Choose a password of your own first.", 403)
+    return current
 
 
 def _meets(user_role: str, required: set[str]) -> bool:

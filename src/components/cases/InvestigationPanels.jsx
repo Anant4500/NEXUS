@@ -34,6 +34,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { analysisService, investigationService } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
+import { lasting, many } from '@/lib/utils';
 import { FindingRow } from '@/components/cases/GraphFindingsPanel';
 
 // ------------------------------------------------------------------- meta
@@ -135,18 +136,17 @@ export function StatusBody({ loading, error, data, analyzing, onRun }) {
       </p>
       {data && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-navy-400">
-          <span>{data.current_findings} current finding(s)</span>
-          <span>{data.stale_findings} stale</span>
-          <span>{data.hypotheses} hypothesis(es)</span>
-          <span>{data.timeline?.events_with_timestamp}/{data.timeline?.events_total} dated events</span>
-          <span>{data.geospatial?.locations_with_coords}/{data.geospatial?.locations_total} locations with coordinates</span>
+          <span>{many(data.current_findings, 'finding')}</span>
+          <span>{many(data.hypotheses, 'hypothesis', 'hypotheses')}</span>
+          <span>{data.timeline?.events_with_timestamp} of {many(data.timeline?.events_total ?? 0, 'event')} with a date</span>
+          <span>{data.geospatial?.locations_with_coords} of {many(data.geospatial?.locations_total ?? 0, 'place')} on the map</span>
         </div>
       )}
       <div className="flex items-center gap-2 pt-1">
         <Badge variant={meta.variant} dot>{meta.label}</Badge>
         <EditOnly>
           <Button size="sm" icon={Activity} loading={analyzing || state === 'analyzing'} onClick={onRun}>
-            {(analyzing || state === 'analyzing') ? 'Analyzing…' : 'Run Analysis'}
+            {(analyzing || state === 'analyzing') ? 'Analysing…' : 'Run analysis'}
           </Button>
         </EditOnly>
       </div>
@@ -185,7 +185,7 @@ export function InvestigationStatusPanel({ caseId, analyzing, onAnalyzedChange }
     <Card>
       <CardHeader
         title="Investigation Analysis"
-        subtitle={data ? `Snapshot ${data.graph_version}` : 'Reasoning & evidence intelligence over confirmed data'}
+        subtitle="Uses only what the team has accepted"
       />
       <StatusBody
         loading={loading} error={error} data={data}
@@ -231,7 +231,7 @@ export function ContradictionsBody({ loading, data, error, onRetry, analyzed, in
       {data && data.stale_findings.length > 0 && (
         <details className="border-t border-line-soft px-4 py-2.5">
           <summary className="cursor-pointer text-[12px] font-medium text-navy-500">
-            Earlier snapshots ({data.stale_findings.length}) — confirmed data changed since
+            Results of earlier analyses ({data.stale_findings.length})
           </summary>
           <ul className="mt-2 space-y-1.5">
             {data.stale_findings.map((f) => (
@@ -464,7 +464,7 @@ export function InvestigationHypothesesPanel({ caseId, reloadKey, analyzed, insu
   return (
     <Card>
       <CardHeader title="Competing Hypotheses"
-        subtitle="Transparent deterministic scores — analytical support, not probability of guilt"
+        subtitle="The score says how much supports each one. It is not a probability of guilt."
         actions={<EditOnly><Button variant="ghost" size="sm" onClick={() => setShowForm((v) => !v)}>
           {showForm ? 'Close form' : 'New hypothesis'}
         </Button></EditOnly>} />
@@ -643,9 +643,7 @@ export function TimelineBody({ loading, data, error, onRetry, analyzed, insuffic
                   <Badge variant={meta.variant}>{meta.label}</Badge>
                   {r.interval_minutes != null && (
                     <span className="font-mono text-[11px] text-navy-400">
-                      {r.timeline_type === 'TIMELINE_GAP'
-                        ? `gap ${(r.interval_minutes / 60).toFixed(1)} h`
-                        : `${r.interval_minutes} min`}
+                      {lasting(r.interval_minutes)}
                     </span>
                   )}
                 </div>
@@ -747,7 +745,7 @@ export function GeospatialBody({ loading, data, error, onRetry, analyzed, insuff
                       <span className="font-mono text-[11px] text-navy-400">{r.distance_km} km</span>
                     )}
                     {r.time_difference_minutes != null && (
-                      <span className="font-mono text-[11px] text-navy-400">Δ {r.time_difference_minutes} min</span>
+                      <span className="font-mono text-[11px] text-navy-400">over {lasting(r.time_difference_minutes)}</span>
                     )}
                   </div>
                   <p className="mt-1 text-[12.5px] font-medium leading-snug text-navy-800">{r.title}</p>
@@ -780,7 +778,7 @@ export function InvestigationGeospatialPanel({ caseId, reloadKey, analyzed, insu
     <Card>
       <CardHeader title="Geospatial Intelligence"
         subtitle={data
-          ? `${data.observations_count} confirmed location observation(s)`
+          ? many(data.observations_count, 'recorded sighting')
           : 'Co-location, proximity and recorded location sequences — haversine, no GIS services'} />
       <GeospatialBody loading={loading} data={data} error={error} onRetry={reload}
         analyzed={analyzed} insufficient={insufficient} />

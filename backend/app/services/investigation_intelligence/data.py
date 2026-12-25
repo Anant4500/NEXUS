@@ -42,7 +42,7 @@ from ..graph_intelligence.finding_service import (
     _candidate_id_from_meta, load_accepted_candidates, load_evidence_index)
 
 
-RULES = "3"  # raise when the analysis would find or say something else
+RULES = "4"  # raise when the analysis would find or say something else
 
 
 @dataclass(frozen=True)

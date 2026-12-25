@@ -33,6 +33,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import textwrap
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -543,8 +544,11 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                 stamp = None
             if stamp:
                 lead = _snippet(re.sub(r"\d{2}/\d{2}/\d{4}|\d{2}[:/]\d{2}(:\d{2})?|\d{4}-\d{2}-\d{2}", "", text), 120)
+                # "On , Ravi was seen" -> "Ravi was seen"; not cut in a word
+                lead = re.sub(r"^(?:(?:on|at|dated?)\b)?[\s,.:;()\-–—|]*", "", lead, flags=re.I)
+                lead = textwrap.shorten(lead, 70, placeholder=" …")
                 result.entities.append(ExtractedEntity(
-                    type="event", name=f"{stamp} — {lead[:60]}", confidence=0.80,
+                    type="event", name=f"{stamp} — {lead}", confidence=0.80,
                     method="pattern:timestamp",
                     source=SourceRef(document_id=content.document_id, snippet=_snippet(text),
                                      value=stamp, **{k: v for k, v in location.items()})))

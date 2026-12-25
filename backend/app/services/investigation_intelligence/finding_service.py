@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth_service import record_audit
+from ...core.case_lock import one_at_a_time
 from ...core.errors import ApiError, not_found
 from ...models import (Case, Document, Entity, Evidence, EvidenceClaim,
                        GraphFinding, InvestigationHypothesis, Location,
@@ -209,6 +210,7 @@ def _update_hypotheses(db: Session, case: Case, data, version: str,
 
 
 # ------------------------------------------------------------------ analysis
+@one_at_a_time
 def run_analysis(db: Session, case: Case, current_user: User) -> dict:
     data = load_stage4_data(db, case.id)
     version = compute_stage4_version(data)

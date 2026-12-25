@@ -10,6 +10,7 @@
  * independently testable (frontend sanity).
  */
 import { useState } from 'react';
+import { many } from '@/lib/utils';
 import { Building2, GitCompareArrows, Link2, ScanSearch, Waypoints } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -221,7 +222,7 @@ export function CrossCaseList({ connections, onHighlight, onOpenCase }) {
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-navy-400">
-                {c.evidence_count} linked evidence record(s) on the path — analytical context, not proof.
+                {many(c.evidence_count, 'evidence record')} on the path. A lead to check, not proof.
               </p>
             </div>
           )}

@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Spinner } from '@/components/ui/LoadingState';
 import { graphService } from '@/services/v1';
+import { words } from '@/lib/utils';
 
 export function PathResult({ path, onHighlight }) {
   return (
@@ -22,8 +23,9 @@ export function PathResult({ path, onHighlight }) {
           <span key={i} className="flex items-center gap-1.5">
             {i > 0 && (
               <span className="flex items-center gap-1 font-mono text-[10.5px] text-navy-400">
-                <span className="h-px w-3 bg-navy-200" aria-hidden />
-                {path.relationship_types[i - 1]}
+                {path.forward?.[i - 1] === false && '←'}
+                {words(path.relationship_types[i - 1])}
+                {path.forward?.[i - 1] !== false && '→'}
               </span>
             )}
             <button
@@ -37,7 +39,7 @@ export function PathResult({ path, onHighlight }) {
         ))}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <Badge variant="neutral">{path.path_length} hop{path.path_length === 1 ? '' : 's'}</Badge>
+        <Badge variant="neutral">{path.path_length} step{path.path_length === 1 ? '' : 's'}</Badge>
         <Badge variant={path.evidence_count > 0 ? 'teal' : 'neutral'}>
           {path.evidence_count} linked evidence record{path.evidence_count === 1 ? '' : 's'}
         </Badge>

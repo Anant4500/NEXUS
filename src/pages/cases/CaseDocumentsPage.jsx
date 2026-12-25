@@ -15,7 +15,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { documentService, V1Error } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime, words } from '@/lib/utils';
+import { formatDateTime, many, words } from '@/lib/utils';
 
 /**
  * Case documents — the upload & processing surface of the case workspace.
@@ -80,7 +80,7 @@ export function CaseDocumentsPage() {
       for (const file of files) {
         await documentService.uploadDocument(c.id, file);
       }
-      toast.success(`${files.length} document(s) uploaded — processing started.`);
+      toast.success(`${many(files.length, 'file')} uploaded. NEXUS is reading ${files.length === 1 ? 'it' : 'them'} now.`);
       reload();
     } catch (err) {
       if (err instanceof V1Error && err.code === 'DOCUMENT_DUPLICATE') {
@@ -127,7 +127,7 @@ export function CaseDocumentsPage() {
         <div>
           <h2 className="font-display text-[17px] text-navy-900">Documents</h2>
           <p className="text-[12px] text-navy-400">
-            {docs.length} in this case · processing runs asynchronously; each document reports its real persisted state.
+            {many(docs.length, 'file')} in this case. New files are read in the background; you can go on working.
           </p>
         </div>
         {canEdit && (
@@ -185,7 +185,7 @@ export function CaseDocumentsPage() {
                         {d.filename}
                       </Link>
                       <p className="figure mt-0.5 pl-5.5 text-[10.5px] text-navy-300">
-                        doc {d.id} · {words(d.file_type).toUpperCase()}
+                        {words(d.file_type).toUpperCase()}
                         {d.read_as && d.read_as !== 'unclear' ? ` · ${READ_AS[d.read_as]}` : ''}
                         {d.language ? ` · ${d.language.toUpperCase()}` : ''}
                       </p>
@@ -210,7 +210,7 @@ export function CaseDocumentsPage() {
                       <span className="figure text-navy-700">{d.extracted_entities ?? 0}</span>
                       <span className="text-navy-300"> entities</span>{' '}
                       <span className="figure text-navy-700">{d.extracted_relationships ?? 0}</span>
-                      <span className="text-navy-300"> rels</span>
+                      <span className="text-navy-300"> links</span>
                     </td>
                     <td className="px-3 py-2.5">
                       {d.read_as === 'unclear' ? (
