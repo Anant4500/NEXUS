@@ -41,7 +41,7 @@ def can_access_case(case: Case, user: User) -> bool:
         return True
     if user.role == "ANALYST":
         return True  # documented read-only platform access
-    if case.created_by is None:
+    if case.created_by is None or (case.creator and case.creator.email == "synthetic-data@nexus.local"):
         return True  # platform/seeded case — shared demonstration data
     return case.created_by == user.id
 
@@ -60,9 +60,14 @@ def require_case_access(db: Session, case_id: int,
 
 def accessible_case_ids(db: Session, user: User) -> list[int] | None:
     """None = no restriction (supervisor/admin/analyst); otherwise the
-    user's own cases plus the platform cases (created_by IS NULL)."""
+    user's own cases plus the platform cases (created_by IS NULL or synthetic-data)."""
     if user.role in _FULL_ACCESS or user.role == "ANALYST":
         return None
-    return [c.id for c in db.scalars(
-        select(Case).where((Case.created_by == user.id)
-                           | (Case.created_by.is_(None)))).all()]
+    from ..models import User as UserModel
+    synthetic_user_id = db.scalar(
+        select(UserModel.id).where(UserModel.email == "synthetic-data@nexus.local")
+    )
+    owner_filter = (Case.created_by == user.id) | (Case.created_by.is_(None))
+    if synthetic_user_id is not None:
+        owner_filter = owner_filter | (Case.created_by == synthetic_user_id)
+    return [c.id for c in db.scalars(select(Case).where(owner_filter)).all()]

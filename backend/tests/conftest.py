@@ -27,6 +27,10 @@ import pytest
 os.environ.setdefault("SUPABASE_URL", "http://supabase.test")
 os.environ.setdefault("SUPABASE_JWT_SECRET", "test-supabase-jwt-secret")
 
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+
 import socket
 
 
@@ -41,9 +45,11 @@ def _is_pg_reachable() -> bool:
         return False
 
 
-if not _is_pg_reachable():
-    test_db = os.path.abspath(os.path.join(os.path.dirname(__file__), "nexus_test.db")).replace("\\", "/")
-    os.environ["DATABASE_URL"] = f"sqlite:///{test_db}"
+db_url = os.environ.get("DATABASE_URL", "")
+if not db_url or "127.0.0.1" in db_url or "localhost" in db_url:
+    if not _is_pg_reachable():
+        test_db = os.path.abspath(os.path.join(os.path.dirname(__file__), "nexus_test.db")).replace("\\", "/")
+        os.environ["DATABASE_URL"] = f"sqlite:///{test_db}"
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))

@@ -186,12 +186,12 @@ def current_user(authorization: str | None = Header(default=None),
     if user is None and claims.get("email"):
         email = claims.get("email")
         user_meta = claims.get("user_metadata") or {}
-        name = user_meta.get("full_name") or user_meta.get("name") or (email.split("@")[0] if email else "Investigator")
+        name = user_meta.get("full_name") or user_meta.get("name") or (email.split("@")[0] if email else "Analyst")
         user = User(
             supabase_id=sub_uuid,
             email=email,
             name=name,
-            role="INVESTIGATOR",
+            role="ANALYST",
             is_active=True,
         )
         db.add(user)

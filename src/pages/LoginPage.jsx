@@ -51,14 +51,9 @@ export function LoginPage() {
       toast.success(`Welcome back, ${first}`, 'Signed in to the platform.');
       navigate(from, { replace: true });
     } catch (err) {
-      // Show detailed Supabase auth error for debugging
-      const baseMsg = err.message || 'Sign-in failed.';
-      const parts = [];
-      if (err.code) parts.push(`code: ${err.code}`);
-      if (err.status) parts.push(`status: ${err.status}`);
-      const detailedMsg = parts.length ? `${baseMsg} (${parts.join(', ')})` : baseMsg;
-      setError(detailedMsg);
+      setError(err.message || 'Sign-in failed.');
     } finally {
+
       setLoading(false);
     }
   };

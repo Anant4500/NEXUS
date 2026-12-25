@@ -80,7 +80,7 @@ class ObjectStorage(ABC):
     """A key -> bytes store. Keys are app-defined (no user input)."""
 
     @abstractmethod
-    def save(self, key: str, data: bytes) -> int:
+    def save(self, key: str, data: bytes, content_type: str | None = None) -> int:
         """Store ``data`` under ``key``; returns the byte count."""
 
     @abstractmethod
@@ -110,13 +110,16 @@ class LocalObjectStorage(ObjectStorage):
         os.makedirs(os.path.join(self.root, "documents"), exist_ok=True)
 
     def _path(self, key: str) -> str:
-        target = os.path.join(self.root, key)
+        parts = [p for p in key.replace("\\", "/").split("/") if p and p != "."]
+        if any(p == ".." for p in parts):
+            raise StorageError("storage key escaped the storage root")
+        target = os.path.join(self.root, *parts)
         if not os.path.realpath(target).startswith(
                 os.path.realpath(self.root) + os.sep):
             raise StorageError("storage key escaped the storage root")
         return target
 
-    def save(self, key: str, data: bytes) -> int:
+    def save(self, key: str, data: bytes, content_type: str | None = None) -> int:
         target = self._path(key)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         tmp = target + ".part"
@@ -164,13 +167,16 @@ class S3ObjectStorage(ObjectStorage):
                  access_key_id: str = "", secret_access_key: str = ""):
         try:
             import boto3
+            from botocore.config import Config
         except ImportError as exc:
             raise StorageError(
                 "STORAGE_BACKEND=s3 requires the 'boto3' package "
                 "(pip install boto3).") from exc
         if not bucket:
             raise StorageError("STORAGE_BACKEND=s3 requires S3_BUCKET.")
-        kwargs: dict = {}
+        kwargs: dict = {
+            "config": Config(s3={"addressing_style": "path"}, signature_version="s3v4")
+        }
         if endpoint_url:
             kwargs["endpoint_url"] = endpoint_url
         if region:
@@ -185,10 +191,14 @@ class S3ObjectStorage(ObjectStorage):
     def _key(self, key: str) -> str:
         return f"{self._prefix}/{key}" if self._prefix else key
 
-    def save(self, key: str, data: bytes) -> int:
+    def save(self, key: str, data: bytes, content_type: str | None = None) -> int:
+        import mimetypes
+        kwargs = {"Bucket": self._bucket, "Key": self._key(key), "Body": data}
+        ct = content_type or mimetypes.guess_type(key)[0]
+        if ct:
+            kwargs["ContentType"] = ct
         try:
-            self._client.put_object(Bucket=self._bucket,
-                                    Key=self._key(key), Body=data)
+            self._client.put_object(**kwargs)
         except Exception as exc:  # noqa: BLE001 — boto3 raises many types
             raise StorageError(f"object store save failed: {exc.__class__.__name__}") from exc
         return len(data)
@@ -396,10 +406,9 @@ def store_file(validated: ValidatedUpload, case_id: int, document_id: int) -> st
     The final name includes the document id, so the key can never collide
     with or point at anything the user named.
     """
-    relative = os.path.join(
-        "documents", str(case_id), f"{document_id}_{validated.safe_name}")
+    relative = f"cases/{case_id}/documents/{document_id}_{validated.safe_name}"
     try:
-        get_storage().save(relative, validated.data)
+        get_storage().save(relative, validated.data, content_type=validated.mime_type)
     except StorageError as exc:
         raise OSError(str(exc)) from exc
     return relative

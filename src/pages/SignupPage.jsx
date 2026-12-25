@@ -24,7 +24,7 @@ const CAPABILITIES = [
 export function SignupPage() {
   useDocumentTitle('Sign up');
   const navigate = useNavigate();
-  const { signup, setUser } = useAuth();
+  const { signup } = useAuth();
   const toast = useToast();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -44,7 +44,6 @@ export function SignupPage() {
       const profile = await signup({ name, email, password });
       // If a profile is returned we have an active session.
       if (profile) {
-        setUser(profile);
         navigate('/dashboard');
         toast.success('Welcome!');
       } else {

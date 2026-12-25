@@ -48,16 +48,12 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> CurrentUser:
     require_db(db)
-    # Verify token and extract claims
     claims = verify_supabase_bearer(authorization)
-    # Extract sub (Supabase user UUID) from claims
     sub_val = claims.get('sub')
-    logger.debug('JWT sub claim: %s', sub_val)
     try:
         sub_uuid = _uuid.UUID(str(sub_val)) if sub_val else None
     except (ValueError, TypeError):
         sub_uuid = None
-    logger.debug('Parsed sub UUID: %s', sub_uuid)
     if sub_uuid is None:
         unauthenticated()
     # DB lookup
@@ -74,20 +70,19 @@ def get_current_user(
     if user is None and claims.get("email"):
         email = claims.get("email")
         user_meta = claims.get("user_metadata") or {}
-        name = user_meta.get("full_name") or user_meta.get("name") or (email.split("@")[0] if email else "Investigator")
+        name = user_meta.get("full_name") or user_meta.get("name") or (email.split("@")[0] if email else "Analyst")
         user = User(
             supabase_id=sub_uuid,
             email=email,
             name=name,
-            role="INVESTIGATOR",
+            role="ANALYST",
             is_active=True,
         )
         db.add(user)
         db.commit()
         db.refresh(user)
-        logger.info("Auto-provisioned NEXUS profile for Supabase UUID %s (%s)", sub_uuid, email)
+        logger.info("Auto-provisioned NEXUS profile for Supabase UUID %s (%s) with role ANALYST", sub_uuid, email)
 
-    logger.debug('User lookup result: %s', 'found' if user else 'none')
     if user is None or not user.is_active:
         unauthenticated()
     return CurrentUser(user=user, payload=claims)

@@ -57,12 +57,12 @@ def _require_document(db: Session, doc_id: int):
 # ------------------------------------------------------------------- upload
 
 @router.post("/cases/{case_id}/documents", response_model=DocumentOut,
-             status_code=201, summary="Upload a document (all roles)")
+             status_code=201, summary="Upload a document (investigators+)")
 def upload_document(case_id: int,
                     background: BackgroundTasks,
                     file: UploadFile = File(...),
                     db: Session = Depends(get_db_checked),
-                    current: CurrentUser = Depends(require_roles("ANALYST"))):
+                    current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     case = _require_case(db, case_id, current)
     doc = document_service.upload_document(db, case, current, file)
     # Phase 1: enqueue the document for the background worker instead of
@@ -97,6 +97,38 @@ def document_detail(document_id: int, db: Session = Depends(get_db_checked),
     return DocumentDetailOut(
         document=DocumentOut(**_detail_fields(db, doc)),
         summary=repo.summary_for(db, doc.case, doc),
+    )
+
+
+@router.get("/cases/{case_id}/documents/{document_id}/download",
+            summary="Download / stream original document file")
+def download_document(case_id: int, document_id: int,
+                      db: Session = Depends(get_db_checked),
+                      current: CurrentUser = Depends(get_current_user)):
+    """Controlled, authorized document file delivery.
+    Enforces case access, reads bytes through the configured ObjectStorage backend,
+    and streams with proper MIME type and Content-Disposition header."""
+    case = _require_case(db, case_id, current)
+    doc = _require_document(db, document_id)
+    if doc.case_id != case.id:
+        not_found("DOCUMENT_NOT_FOUND", f"No document {document_id} in case {case.id}.")
+    from ...core.storage import get_storage, StorageError
+    from fastapi.responses import StreamingResponse
+    import urllib.parse
+    try:
+        stream = get_storage().open(doc.storage_path)
+    except StorageError:
+        not_found("DOCUMENT_FILE_MISSING", "Stored document file is missing.")
+    safe_filename = urllib.parse.quote(doc.filename)
+    headers = {
+        "Content-Disposition": f"inline; filename*=UTF-8''{safe_filename}",
+    }
+    if doc.file_size:
+        headers["Content-Length"] = str(doc.file_size)
+    return StreamingResponse(
+        stream,
+        media_type=doc.mime_type or "application/octet-stream",
+        headers=headers,
     )
 
 

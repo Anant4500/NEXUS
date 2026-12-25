@@ -132,7 +132,8 @@ def _apply_migrations() -> str:
     cfg = Config()
     cfg.set_main_option("script_location", _alembic_script_location())
     # Belt-and-braces: env.py also injects this from the app settings.
-    cfg.set_main_option("sqlalchemy.url", get_settings().database_url)
+    cfg.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+
 
     # Capture the revision we are starting from so we can report real work.
     from alembic.runtime.migration import MigrationContext

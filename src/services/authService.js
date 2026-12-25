@@ -46,12 +46,7 @@ export async function login({ email, password }) {
     password,
   });
   if (error) {
-    console.error('Supabase login error', error);
-    const e = new Error(error.message);
-    e.status = error.status;
-    e.code = error.code;
-    e.name = error.name;
-    throw e;
+    throw new Error(friendlyAuthError(error));
   }
   if (!data.session?.access_token) throw new Error('Sign-in did not return a session.');
   const profile = await v1Me();
@@ -66,7 +61,9 @@ export async function signUp({ name, email, password }) {
   const { data, error } = await supabase.auth.signUp({
     email: String(email).trim(),
     password,
-    data: name ? { full_name: name } : undefined,
+    options: {
+      data: name ? { full_name: name, name } : {},
+    },
   });
   if (error) throw new Error(friendlyAuthError(error));
   // Supabase may require email confirmation – the session may be null until verified.

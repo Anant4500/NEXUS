@@ -368,7 +368,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\Activate.ps1          # bash/zsh:  source .venv/bin/activate
 pip install -r requirements.txt
-python run.py                        # → http://127.0.0.1:8000
+python run.py                        # → http://127.0.0.1:8001
 ```
 
 At startup NEXUS **connects to Supabase PostgreSQL, applies the Alembic
@@ -387,7 +387,7 @@ alembic revision --autogenerate -m "name"   # author a new migration (careful re
 
 ```powershell
 npm install
-npm run dev                          # → http://localhost:5173 (Vite proxies /api to :8000)
+npm run dev                          # → http://localhost:5173 (Vite proxies /api to :8001)
 ```
 
 Sign in with a demo account (all share the password **`nexus2026`**):

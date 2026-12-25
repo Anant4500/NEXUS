@@ -36,7 +36,8 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:8000/api/v1"
+PORT = os.environ.get("PORT", "8001")
+BASE = f"http://127.0.0.1:{PORT}/api/v1"
 ADMIN = ("admin@nexus.local", "nexus2026")
 ANALYST = ("sneha.joshi@nexus.gov.in", "nexus2026")
 FAILS: list[str] = []

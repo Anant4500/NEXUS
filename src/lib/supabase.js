@@ -13,11 +13,8 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-// Temporary diagnostic – prints Supabase config presence (will be removed later)
-console.log('Supabase URL:', import.meta.env.VITE_SUPABASE_URL);
-console.log('Supabase ANON KEY present?', Boolean(import.meta.env.VITE_SUPABASE_ANON_KEY));
-
 const url = import.meta.env.VITE_SUPABASE_URL;
+
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 /** True when both the project URL and the anon key are provided. */

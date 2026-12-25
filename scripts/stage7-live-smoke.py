@@ -22,13 +22,15 @@ No mock fallback, no fake progress: every check asserts real backend
 state. Synthetic data only.
 """
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
 
-BASE = "http://127.0.0.1:8000/api/v1"
+PORT = os.environ.get("PORT", "8001")
+BASE = f"http://127.0.0.1:{PORT}/api/v1"
 PW = "nexus2026"
 FAILS = []
 PASSES = [0]

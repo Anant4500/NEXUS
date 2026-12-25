@@ -68,12 +68,12 @@ const client = axios.create({ baseURL: V1_BASE_URL, timeout: 20000 });
 
 client.interceptors.request.use(async (config) => {
   const token = await getAccessToken();
-  console.log('Supabase session exists:', !!token);
-  console.log('Access token exists:', !!token);
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  console.log('Authorization header attached:', !!config.headers?.Authorization);
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
   return config;
 });
+
 
 client.interceptors.response.use(
   (response) => response,
@@ -94,7 +94,7 @@ client.interceptors.response.use(
 
     // Still unauthenticated after retry: redirect to /login if needed without destroying Supabase session.
     if (status === 401) {
-      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/signup')) {
         window.location.assign('/login');
       }
     }

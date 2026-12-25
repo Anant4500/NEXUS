@@ -35,6 +35,8 @@ export function AuthProvider({ children }) {
     const unsubscribe = authService.onAuthChange(({ event, session }) => {
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         refresh();
+      } else if (event === 'SIGNED_OUT') {
+        setUser(null);
       }
     });
     return () => {
@@ -57,6 +59,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
+      setUser,
       initializing,
       login,
       signup,

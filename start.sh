@@ -3,14 +3,14 @@
 # One-command setup and launch for NEXUS + the criminal-network-analysis
 # backend. Safe to run again any time — each step is skipped once it's done.
 #
-#   ./start.sh          front end on :5173, API on :8000 (development)
-#   ./start.sh prod     build the front end, then serve everything from :8000
+#   ./start.sh          front end on :5173, API on :8001 (development)
+#   ./start.sh prod     build the front end, then serve everything from :8001
 #
 set -euo pipefail
 cd "$(dirname "$0")"
 
 MODE="${1:-dev}"
-PORT="${PORT:-8000}"
+PORT="${PORT:-8001}"
 
 # ── Python backend ───────────────────────────────────────────────────────────
 if [ ! -d venv ]; then

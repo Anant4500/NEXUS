@@ -118,6 +118,7 @@ def verify_supabase_token(token: str) -> dict:
             algorithms=[alg],
             audience="authenticated",
             issuer=settings.supabase_auth_issuer,
+            leeway=5,
             options={"require": ["exp", "sub", "aud", "iss"]},
         )
     except jwt.PyJWTError as exc:
@@ -134,18 +135,7 @@ def verify_supabase_token(token: str) -> dict:
 
 def verify_supabase_bearer(authorization: str | None) -> dict:
     token = extract_bearer_token(authorization)
-    logger.debug('Authorization header present: %s', bool(authorization))
-    logger.debug('Bearer token extracted: %s', bool(token))
-    logger.debug('Bearer token length: %d', len(token) if token else 0)
     if not token:
         unauthenticated()
-    # Verify token and get claims
-    claims = verify_supabase_token(token)
-    # Log safe claim details
-    logger.debug('JWT verification SUCCESS')
-    logger.debug('JWT claims sub: %s', claims.get('sub'))
-    logger.debug('JWT claims iss: %s', claims.get('iss'))
-    logger.debug('JWT claims aud: %s', claims.get('aud'))
-    logger.debug('JWT claims exp: %s', claims.get('exp'))
-    return claims
+    return verify_supabase_token(token)
 

@@ -113,15 +113,21 @@ class TestUploadValidation:
                         files={"file": ("x.txt", b"hello", "text/plain")})
         assert r.status_code == 401
 
-    def test_analyst_can_upload(self, client, analyst):
+    def test_analyst_cannot_upload(self, client, analyst):
         r = _upload(client, analyst, f"analyst_{RUN}.txt",
                     _marked_text("analyst").encode(), "text/plain")
+        assert r.status_code == 403, r.text
+        assert r.json()["error"]["code"] == "FORBIDDEN"
+
+    def test_investigator_can_upload(self, client, auth):
+        r = _upload(client, auth, f"investigator_{RUN}.txt",
+                    _marked_text("investigator").encode(), "text/plain")
         assert r.status_code == 201, r.text
         body = r.json()
         assert body["processing_status"] == "UPLOADED"
         assert "storage_path" not in body  # FS paths never exposed
         assert body["file_hash"]
-        st = _wait_status(client, analyst, body["id"])
+        st = _wait_status(client, auth, body["id"])
         assert st["processing_status"] == "PROCESSED"
 
     def test_supervisor_can_view(self, client, supervisor):

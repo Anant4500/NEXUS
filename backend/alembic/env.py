@@ -23,7 +23,8 @@ config = context.config
 
 # Single source of truth for the DB URL: the application settings.
 if not config.get_main_option("sqlalchemy.url"):
-    config.set_main_option("sqlalchemy.url", get_settings().database_url)
+    config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+
 
 if config.config_file_name is not None:
     try:

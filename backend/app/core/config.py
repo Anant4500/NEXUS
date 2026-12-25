@@ -100,9 +100,9 @@ class Settings(BaseSettings):
     # the endpoint is then derived automatically.
     storage_backend: str = "local"        # local | s3
     s3_endpoint_url: str = ""             # explicit S3 endpoint; else derived from SUPABASE_URL
-    s3_bucket: str = ""
+    s3_bucket: str = "nexus-documents"
     s3_prefix: str = ""                   # key prefix inside the bucket
-    s3_region: str = ""                   # empty => provider default
+    s3_region: str = "ap-south-1"         # empty => provider default
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""        # empty => falls back to SUPABASE_SERVICE_ROLE_KEY
 

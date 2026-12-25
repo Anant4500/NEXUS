@@ -81,7 +81,14 @@ def upload_document(db: Session, case: Case, current: CurrentUser,
         raise ApiError("DOCUMENT_INVALID",
                        "The file could not be saved to storage.", 500) from exc
     doc.sha256 = validated.sha256
-    db.commit()
+    try:
+        db.commit()
+    except Exception as exc:
+        from ..core.storage import delete_file
+        delete_file(doc.storage_path)
+        db.rollback()
+        raise ApiError("DOCUMENT_INVALID",
+                       "Failed to commit document metadata.", 500) from exc
     db.refresh(doc)
     record_audit(db, current, "DOCUMENT_UPLOADED", "document", str(doc.id),
                  {"case_id": case.id, "filename": doc.filename, "sha256": doc.sha256})
