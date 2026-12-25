@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import (Case, CaseMember, Contradiction, Document, Entity, Evidence,
                       Hypothesis, InvestigationGap, Location, Relationship,
-                      Simulation, TimelineEvent, User)  # noqa: F401
+                      CaseAnalysisRun, GraphFinding, InvestigationHypothesis, TimelineEvent, User)
 
 
 _CASE_OPTIONS = [
@@ -23,14 +23,13 @@ _CASE_OPTIONS = [
     selectinload(Case.evidence).selectinload(Evidence.document),
     selectinload(Case.timeline_events), selectinload(Case.locations),
     selectinload(Case.hypotheses), selectinload(Case.contradictions),
-    selectinload(Case.gaps), selectinload(Case.simulations),
+    selectinload(Case.gaps),
 ]
 
 
 def list_cases(db: Session, only_ids: list[int] | None = None) -> list[Case]:
-    """``only_ids=None`` means every case."""
-    q = (select(Case).options(*_CASE_OPTIONS)
-         .order_by(Case.updated_at.desc(), Case.id.desc()))
+    """The cases alone, without what is in them. ``only_ids=None``: all."""
+    q = select(Case).order_by(Case.updated_at.desc(), Case.id.desc())
     if only_ids is not None:
         q = q.where(Case.id.in_(only_ids))
     return list(db.scalars(q).unique())
@@ -63,24 +62,51 @@ def create_case(db: Session, *, case_number: str, title: str,
     return case
 
 
-def counts_for(case: Case) -> dict[str, int]:
-    return {
-        "documents": len(case.documents),
-        "entities": len(case.entities),
-        "relationships": len(case.relationships_),
-        "evidence": len(case.evidence),
-        "timeline_events": len(case.timeline_events),
-        "locations": len(case.locations),
-        "hypotheses": len(case.hypotheses),
-        "contradictions": len(case.contradictions),
-        "gaps": len(case.gaps),
-        "simulations": len(case.simulations),
-    }
+def counts(db: Session, case_ids: list[int]) -> dict[int, dict[str, int]]:
+    """How much is in each case. The database counts; nothing is loaded.
+
+    Contradictions, hypotheses and gaps are those of the last analysis that
+    nobody dismissed, and those written down by hand."""
+    out = {i: dict.fromkeys(("documents", "entities", "relationships", "evidence", "timeline_events", "locations",
+                             "hypotheses", "contradictions", "gaps"), 0) for i in case_ids}
+
+    def add(key: str, query) -> None:
+        for case_id, n in db.execute(query):
+            out[case_id][key] += n
+
+    def per_case(model, *where):
+        return select(model.case_id, func.count()).where(model.case_id.in_(case_ids), *where).group_by(model.case_id)
+
+    for key, model in (("documents", Document), ("entities", Entity), ("relationships", Relationship),
+                       ("evidence", Evidence), ("timeline_events", TimelineEvent), ("locations", Location)):
+        add(key, per_case(model))
+    add("contradictions", per_case(Contradiction, Contradiction.status == "OPEN"))
+    add("gaps", per_case(InvestigationGap, InvestigationGap.status == "OPEN"))
+    add("hypotheses", per_case(Hypothesis, Hypothesis.status.in_(("OPEN", "SUPPORTED"))))
+    add("hypotheses", per_case(InvestigationHypothesis, InvestigationHypothesis.status != "DISMISSED",
+                               InvestigationHypothesis.hypothesis_type == "INVESTIGATOR"))
+
+    done = CaseAnalysisRun.status.in_(("COMPLETED", "NO_CHANGES"))
+    last = select(CaseAnalysisRun.case_id, func.max(CaseAnalysisRun.version).label("version")).where(
+        CaseAnalysisRun.case_id.in_(case_ids), done).group_by(CaseAnalysisRun.case_id).subquery()
+
+    def of_last_run(model, *where):
+        return (select(model.case_id, func.count())
+                .join(last, last.c.case_id == model.case_id)
+                .join(CaseAnalysisRun, (CaseAnalysisRun.case_id == last.c.case_id)
+                      & (CaseAnalysisRun.version == last.c.version))
+                .where(model.status != "DISMISSED", model.graph_version == CaseAnalysisRun.graph_version, *where)
+                .group_by(model.case_id))
+
+    add("contradictions", of_last_run(GraphFinding, GraphFinding.finding_type == "CONTRADICTION"))
+    add("gaps", of_last_run(GraphFinding, GraphFinding.finding_type == "INVESTIGATION_GAP"))
+    add("hypotheses", of_last_run(InvestigationHypothesis, InvestigationHypothesis.hypothesis_type != "INVESTIGATOR"))
+    return out
 
 
-def latest_event_at(case: Case) -> datetime | None:
-    stamps = [e.timestamp for e in case.timeline_events if e.timestamp]
-    return max(stamps) if stamps else None
+def latest_event_times(db: Session, case_ids: list[int]) -> dict[int, datetime]:
+    return dict(db.execute(select(TimelineEvent.case_id, func.max(TimelineEvent.timestamp)).where(
+        TimelineEvent.case_id.in_(case_ids), TimelineEvent.timestamp.is_not(None)).group_by(TimelineEvent.case_id)).all())
 
 
 def cross_case_links(db: Session, case: Case,
@@ -170,16 +196,3 @@ def contradictions(db: Session, case: Case) -> list[Contradiction]:
 def gaps(db: Session, case: Case) -> list[InvestigationGap]:
     return sorted(case.gaps, key=lambda g: g.id)
 
-
-def simulations(db: Session, case: Case) -> list[Simulation]:
-    return sorted(case.simulations, key=lambda s: s.id)
-
-
-def create_simulation(db: Session, case: Case, *, name: str,
-                      description: str | None, user: User | None) -> Simulation:
-    sim = Simulation(case_id=case.id, name=name, description=description,
-                     created_by=user.id if user else None)
-    db.add(sim)
-    db.commit()
-    db.refresh(sim)
-    return sim

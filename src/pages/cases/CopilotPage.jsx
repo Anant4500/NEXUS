@@ -2,10 +2,10 @@ import { Bot, CheckCircle2, ExternalLink, FileSearch, Languages, Network, Shield
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useCnaResource } from '@/hooks/useCnaResource';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { copilotService, caseService, V1Error } from '@/services/v1';
 
 const CAPABILITIES = [
@@ -22,6 +22,7 @@ const CAPABILITIES = [
  * /cases/:id/copilot, because every answer is scoped to one case file.
  */
 export function CopilotPage() {
+  useDocumentTitle('Copilot');
   const { data, error, loading, reload } = useCnaResource(() => copilotService.status(), []);
   const { data: cases } = useCnaResource(() => caseService.listCases(), []);
 
@@ -33,7 +34,7 @@ export function CopilotPage() {
       <div>
         <PageHeader title="Copilot" description="Conversational assistance for case work." />
         <ErrorState
-          title={offline ? 'Copilot backend unreachable' : 'Could not check copilot status'}
+          title={offline ? 'No connection to NEXUS' : 'The copilot is not available'}
           description={error.message}
           onRetry={reload}
         />
@@ -45,18 +46,13 @@ export function CopilotPage() {
     <div className="space-y-5">
       <PageHeader
         title="Copilot"
-        description="Conversational assistance for case work — grounded in the case file, cited to the record, never free-associating about the case."
-        actions={<Badge variant="success" dot>{data?.stage || 'stage-5'}</Badge>}
+        description="Ask questions about a case in your own words. Every answer comes from the case file and shows its source."
       />
-
-      {data?.message && (
-        <p className="max-w-3xl text-[13px] leading-relaxed text-navy-600">{data.message}</p>
-      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader
-            title="Live capabilities"
+            title="What it can do"
             subtitle="The case copilot answers over confirmed records only"
             actions={<Sparkles className="h-4 w-4 text-navy-300" aria-hidden />}
           />

@@ -212,6 +212,11 @@
 .stagger > *:nth-child(5) { animation-delay: 0.18s; }
 .stagger > *:nth-child(6) { animation-delay: 0.22s; }
 
+/* A long line of text must not stretch the grid it stands in, and with it the page. */
+.grid > * {
+  min-width: 0;
+}
+
 /* ---------- Leaflet ---------- */
 .leaflet-container {
   @apply z-0 bg-slate-50 font-sans;

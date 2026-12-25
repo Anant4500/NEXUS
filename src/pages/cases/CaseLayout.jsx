@@ -1,11 +1,13 @@
 import { createContext, useContext } from 'react';
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Eye, ServerOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { SyntheticBanner } from '@/components/layout/SyntheticBanner';
 import { StatusBadge, PriorityBadge } from '@/components/cases/StatusBadge';
 import { useCnaResource } from '@/hooks/useCnaResource';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { caseService, V1Error } from '@/services/v1';
 import { v1CaseTabs } from '@/lib/navigation';
 import { formatDateTime, cn } from '@/lib/utils';
@@ -24,11 +26,14 @@ export function useCaseFile() {
  */
 export function CaseLayout() {
   const { caseId } = useParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const { data: caseFile, error, loading, reload } = useCnaResource(
     () => caseService.getCase(caseId),
     [caseId]
   );
+  const section = v1CaseTabs.find((t) => t.to && t.to === pathname.split('/')[3])?.label;
+  useDocumentTitle(caseFile ? [caseFile.case_number, section].filter(Boolean).join(' · ') : 'Case');
 
   if (loading && !caseFile) return <PageLoader label={`Loading case ${caseId}…`} />;
 
@@ -37,10 +42,10 @@ export function CaseLayout() {
     return (
       <div className="py-10">
         <ErrorState
-          title={offline ? 'Case backend unreachable' : 'Case not available'}
+          title={offline ? 'No connection to NEXUS' : 'Case not available'}
           description={
             offline
-              ? 'The case area is live-backed and has no offline fallback. Start the backend (python3 backend/run.py) and retry.'
+              ? 'NEXUS does not answer at the moment. Try again in a minute.'
               : error.message
           }
           onRetry={reload}
@@ -54,16 +59,12 @@ export function CaseLayout() {
   return (
     <CaseFileContext.Provider value={{ caseFile: c, caseId, reload }}>
       <div className="space-y-5">
+        {c.is_synthetic && <SyntheticBanner />}
         <header className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="figure text-[12px] text-navy-400">{c.case_number}</span>
             <StatusBadge status={c.status} />
             <PriorityBadge priority={c.priority} />
-            {c.is_synthetic && (
-              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-navy-300">
-                synthetic demonstration data
-              </span>
-            )}
           </div>
           <h1 className="font-display text-[26px] leading-[1.15] text-navy-900">{c.title}</h1>
           {c.description && (

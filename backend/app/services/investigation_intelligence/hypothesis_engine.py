@@ -80,6 +80,7 @@ class HypothesisSpec:
     # speed-assumption explanation); None => formula default
     consistency_override: float | None = None
     explanation_prefix: str = ""
+    contradiction: ContradictionResult | None = None  # what it explains
 
 
 @dataclass
@@ -176,107 +177,53 @@ def score_spec(d: Stage4Data, spec: HypothesisSpec) -> ScoredHypothesis:
 def generate_hypotheses(d: Stage4Data,
                         contradictions: list[ContradictionResult]) -> list[HypothesisSpec]:
     out: list[HypothesisSpec] = []
-    name_of = {e.id: e.canonical_name for e in d.entities}
 
     # ---------------------------------- 1) contradiction explanations
     for c in contradictions[:MAX_CONTRADICTIONS_FOR_HYPO]:
-        ev_ids = list(c.supporting_evidence_ids)
+        about = c.title.split(": ", 1)[-1]
         if c.contradiction_type in ("TIMELINE_CONTRADICTION",
                                     "LOCATION_CONTRADICTION"):
-            margin = c.details.get("margin", 0.0)
-            if c.contradiction_type == "LOCATION_CONTRADICTION":
-                margin = 0.0
-            ev_a, ev_b = c.details["events"]["a"], c.details["events"]["b"]
-            loc_a, loc_b = c.details["locations"]["a"], c.details["locations"]["b"]
-            out.append(HypothesisSpec(
-                title="Explanations for the apparent conflict (assumptions)",
-                description=(f"Regarding events {ev_a}/{ev_b} at locations "
-                             f"{loc_a}/{loc_b}: the apparent conflict is "
-                             "explained by the conservative assumptions "
-                             "used in the analysis (e.g. the upper "
-                             "movement-speed assumption or timestamp "
-                             "precision) rather than by a record error."),
-                hypothesis_type="GENERATED_CONTRADICTION",
-                involved_entity_ids=list(c.involved_entity_ids),
-                supporting_evidence_ids=ev_ids,
-                contradiction_ids=[],   # finding ids assigned post-persist
-                consistency_override=round(margin, 3),
-                explanation_prefix=(
-                    "Detected contradiction: " + c.title + ".")))
-            out.append(HypothesisSpec(
-                title="Explanations for the apparent conflict (record accuracy)",
-                description=(f"Regarding events {ev_a}/{ev_b}: at least one "
-                             "of the involved confirmed records may be "
-                             "inaccurate or misattributed, and the "
-                             "conflict reflects a record error rather "
-                             "than assumptions."),
-                hypothesis_type="GENERATED_CONTRADICTION",
-                involved_entity_ids=list(c.involved_entity_ids),
-                supporting_evidence_ids=ev_ids,
-                consistency_override=round(1.0 - margin, 3),
-                explanation_prefix=(
-                    "Detected contradiction: " + c.title + ".")))
+            margin = (0.0 if c.contradiction_type == "LOCATION_CONTRADICTION"
+                      else c.details.get("margin", 0.0))
+            pair = ((margin, "both records are right",
+                     "The times may be rounded, or the way was covered faster "
+                     "than the analysis assumes."),
+                    (1.0 - margin, "one of the records is wrong",
+                     "At least one of them may have a wrong time, place or "
+                     "person."))
         elif c.contradiction_type == "EVIDENCE_CONTRADICTION":
-            # stage 5 R4 — structured-claim conflict (spatial or value)
-            ev = c.details.get("evidence", {})
-            ev_a, ev_b = ev.get("a"), ev.get("b")
+            # stage 5 R4 - structured-claim conflict (spatial or value)
             margin = c.details.get("margin", 0.5)
-            subj = name_of.get(c.involved_entity_ids[0], "?") \
-                if c.involved_entity_ids else "?"
-            out.append(HypothesisSpec(
-                title="Explanations for the apparent evidence conflict (attribution)",
-                description=(f"Regarding the {subj} claims tied to evidence "
-                             f"{ev_a}/{ev_b}: the apparent conflict is "
-                             "explained by a misattribution — the two "
-                             "records refer to different people who share a "
-                             "name, or one claim was linked to the wrong "
-                             "confirmed entity — rather than by a record "
-                             "error."),
-                hypothesis_type="GENERATED_CONTRADICTION",
-                involved_entity_ids=list(c.involved_entity_ids),
-                supporting_evidence_ids=list(c.supporting_evidence_ids),
-                contradiction_ids=[],   # finding ids assigned post-persist
-                consistency_override=round(margin, 3),
-                explanation_prefix=(
-                    "Detected contradiction: " + c.title + ".")))
-            out.append(HypothesisSpec(
-                title="Explanations for the apparent evidence conflict (record accuracy)",
-                description=(f"Regarding the {subj} claims tied to evidence "
-                             f"{ev_a}/{ev_b}: at least one of the confirmed "
-                             "claims may be inaccurate (wrong time, place, or "
-                             "object), and the conflict reflects a record "
-                             "error rather than an attribution error."),
-                hypothesis_type="GENERATED_CONTRADICTION",
-                involved_entity_ids=list(c.involved_entity_ids),
-                supporting_evidence_ids=list(c.supporting_evidence_ids),
-                contradiction_ids=[],   # finding ids assigned post-persist
-                consistency_override=round(1.0 - margin, 3),
-                explanation_prefix=(
-                    "Detected contradiction: " + c.title + ".")))
+            pair = ((margin, "two with the same name",
+                     "The records may be about two different people or things "
+                     "that share a name."),
+                    (1.0 - margin, "one of the records is wrong",
+                     "At least one of them may have a wrong time, place or "
+                     "object."))
         elif c.contradiction_type == "RELATIONSHIP_CONTRADICTION":
-            ents = name_of.get(c.involved_entity_ids[0], "?") if c.involved_entity_ids else "?"
-            other = name_of.get(c.involved_entity_ids[1], "?") if len(c.involved_entity_ids) > 1 else "?"
+            pair = ((0.5, "entered twice by mistake",
+                     "One of the two records is most likely a slip when the "
+                     "data was entered."),
+                    (0.5, "both records are right",
+                     "Both may be genuine. The source documents have to "
+                     "show it."))
+        else:
+            continue
+        for consistency, answer, why in pair:
             out.append(HypothesisSpec(
-                title=f"Mutual-ownership records: data-entry duplication ({ents}/{other})",
-                description=(f"The mutual OWNS records between {ents} and "
-                             f"{other} most likely reflect a data-entry "
-                             "duplication rather than a genuine dual "
-                             "ownership."),
+                title=f"{about[:215]}: {answer}",
+                description=f"{c.summary} {why}",
                 hypothesis_type="GENERATED_CONTRADICTION",
                 involved_entity_ids=list(c.involved_entity_ids),
-                supporting_relationship_ids=list(c.involved_relationship_ids),
-                consistency_override=0.5,
-                explanation_prefix="Detected contradiction: " + c.title + "."))
-            out.append(HypothesisSpec(
-                title=f"Mutual-ownership records: genuine dual recording ({ents}/{other})",
-                description=(f"The mutual OWNS records between {ents} and "
-                             f"{other} may both be genuine and require "
-                             "source-document review."),
-                hypothesis_type="GENERATED_CONTRADICTION",
-                involved_entity_ids=list(c.involved_entity_ids),
-                supporting_relationship_ids=list(c.involved_relationship_ids),
-                consistency_override=0.5,
-                explanation_prefix="Detected contradiction: " + c.title + "."))
+                supporting_relationship_ids=(
+                    list(c.involved_relationship_ids)
+                    if c.contradiction_type == "RELATIONSHIP_CONTRADICTION" else []),
+                supporting_evidence_ids=(
+                    [] if c.contradiction_type == "RELATIONSHIP_CONTRADICTION"
+                    else list(c.supporting_evidence_ids)),
+                consistency_override=round(consistency, 3),
+                explanation_prefix=f"Detected contradiction: {c.title}.",
+                contradiction=c))
 
     # ---------------------------------- 2) structural focal pair
     # first person-pair with an indirect path 2-3 and no direct link

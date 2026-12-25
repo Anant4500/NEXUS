@@ -4,7 +4,6 @@ import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './CommandPalette';
 import { PageErrorBoundary } from './PageErrorBoundary';
-import { SyntheticBanner } from './SyntheticBanner';
 import { DemoModeTour } from '@/components/demo/DemoModeTour';
 import { APP_VERSION } from '@/lib/constants';
 import { storage } from '@/lib/storage';
@@ -31,8 +30,6 @@ export function AppLayout() {
 
   return (
     <div className="nexus-grain min-h-screen bg-ground">
-      <SyntheticBanner />
-
       <Sidebar
         collapsed={collapsed}
         onToggleCollapse={toggleCollapsed}
@@ -57,7 +54,7 @@ export function AppLayout() {
         <footer className="border-t border-line-soft px-4 py-4 sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <span className="text-[11px] text-navy-300">
-              NEXUS <span className="figure">{APP_VERSION}</span> · fictional demo data only
+              NEXUS <span className="figure">{APP_VERSION}</span>
             </span>
             <span className="max-w-xl text-[11px] leading-relaxed text-navy-300">
               NEXUS provides analytical assistance and investigation leads. It does not determine guilt or replace

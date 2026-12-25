@@ -25,7 +25,7 @@ const STEPS = [
   { label: 'Hypotheses', tab: 'hypotheses', hint: 'Competing explanations side by side, with what supports each one.' },
   { label: 'Impact', tab: 'impact', hint: 'How much the case depends on each piece of evidence.' },
   { label: 'Copilot', tab: 'copilot', hint: 'Ask a question about the case. Every answer names the records behind it.' },
-  { label: 'Reports', tab: 'reports', hint: 'The findings of the case, ready to read.' },
+  { label: 'Reports', tab: 'reports', hint: 'Make a PDF report of the case, and open the earlier ones.' },
 ];
 
 /** The fullest demo case, or the fullest case when there are no demo cases. */

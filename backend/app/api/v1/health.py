@@ -114,7 +114,6 @@ def _health_payload() -> HealthOut:
         environment=settings.app_env,
         time=datetime.now(timezone.utc),
         database=database,
-        synthetic_data_only=True,
         storage=storage,
         worker=worker,
     )

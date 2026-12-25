@@ -179,7 +179,7 @@ export function CaseCopilotPage() {
       <div>
         <PageHeader title="Copilot" description="Grounded, cited Q&A for this case file." />
         <ErrorState
-          title={offline ? 'Copilot backend unreachable' : 'Could not load copilot status'}
+          title={offline ? 'No connection to NEXUS' : 'Could not load copilot status'}
           description={statusError.message}
           onRetry={reload}
         />

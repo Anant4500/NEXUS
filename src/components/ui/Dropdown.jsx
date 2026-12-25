@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
  * Minimal dropdown menu. `trigger` is wrapped in a toggle; children render
  * inside a right-aligned popover that closes on outside click / Escape.
  */
-export function Dropdown({ trigger, children, align = 'right', width = 208, className }) {
+export function Dropdown({ trigger, children, align = 'right', width = 208, className, onOpen }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -27,14 +27,20 @@ export function Dropdown({ trigger, children, align = 'right', width = 208, clas
 
   return (
     <div className={cn('relative inline-flex', className)} ref={ref}>
-      <span className="inline-flex" onClick={() => setOpen((o) => !o)}>
+      <span
+        className="inline-flex"
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
+      >
         {trigger}
       </span>
       {open && (
         <div
           style={{ minWidth: width }}
           className={cn(
-            'animate-fade-in absolute z-50 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-dropdown',
+            'animate-fade-in absolute top-full z-50 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-dropdown',
             align === 'right' ? 'right-0' : 'left-0'
           )}
           role="menu"

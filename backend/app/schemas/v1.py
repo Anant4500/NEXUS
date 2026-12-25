@@ -115,7 +115,6 @@ class CaseCounts(BaseModel):
     hypotheses: int
     contradictions: int
     gaps: int
-    simulations: int
 
 
 class CaseListItem(CaseOut):
@@ -145,6 +144,37 @@ class TeamMemberOut(BaseModel):
     team_role: str
     added_at: datetime
     added_by_name: str | None
+
+
+class AlertOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    detail: str
+    link: str | None            # the page it is about
+    case_number: str | None
+    case_title: str | None
+    at: datetime
+    unread: bool
+
+
+class AlertsOut(BaseModel):
+    items: list[AlertOut]
+    unread: int
+    off: list[str]              # kinds the person switched off
+
+
+class AlertsSeenIn(BaseModel):
+    up_to: int = Field(ge=0)
+
+
+class AlertSettingsIn(BaseModel):
+    off: list[Literal["files", "analysis", "reports", "team", "accounts"]]
+
+
+class MapOut(BaseModel):
+    tile_url: str | None
+    attribution: str
 
 
 class CaseReportOut(BaseModel):
@@ -362,20 +392,6 @@ class GapOut(ORMModel):
     created_at: datetime
 
 
-class SimulationOut(ORMModel):
-    id: int
-    case_id: int
-    name: str
-    description: str | None
-    created_by: int | None
-    created_at: datetime
-
-
-class SimulationCreate(BaseModel):
-    name: str = Field(min_length=3, max_length=255)
-    description: str | None = None
-
-
 # -------------------------------------------------------------------- system
 
 class HealthOut(BaseModel):
@@ -384,7 +400,6 @@ class HealthOut(BaseModel):
     environment: str
     time: datetime
     database: dict[str, Any]
-    synthetic_data_only: bool = True
     # Phase 1 observability: per-dependency status (storage + worker/queue)
     storage: dict[str, Any] = {}
     worker: dict[str, Any] = {}
@@ -987,6 +1002,8 @@ class EvidenceImpact(BaseModel):
     impact_score: float
     impact_band: str
     impact_role: str
+    description: str | None = None      # what the evidence says
+    document: str | None = None         # the file it is from
     score_components: dict[str, Any]
     explanation: list[str]
 
@@ -1010,6 +1027,7 @@ class EvidenceSimulation(BaseModel):
     metrics_after: dict[str, Any]
     diff: dict[str, Any]
     affected_findings: list[int]
+    affected_finding_titles: list[str] = []
     analysis_method: str
 
 

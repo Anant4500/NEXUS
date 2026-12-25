@@ -17,7 +17,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { documentService, V1Error } from '@/services/v1';
-import { cn, formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime, words } from '@/lib/utils';
 
 const LANGUAGES = { en: 'English', hi: 'Hindi', mr: 'Marathi', ur: 'Urdu' };
 
@@ -115,7 +115,7 @@ export function DocumentReviewPage() {
       <ErrorState
         title={offline ? 'Backend unreachable' : 'Document not available'}
         description={offline
-          ? 'Start the backend (python3 backend/run.py) and retry.'
+          ? 'NEXUS does not answer at the moment. Try again in a minute.'
           : error.message}
         onRetry={reload}
         action={<Button variant="outline" icon={ArrowLeft} onClick={() => navigate(`/cases/${caseId}/evidence`)}>Back to evidence</Button>}
@@ -153,7 +153,7 @@ export function DocumentReviewPage() {
               {status === 'PROCESSING' ? 'Extracting entities…' : 'Queued for extraction'}
             </h3>
             <p className="mt-1 max-w-sm text-[13px] text-navy-400">
-              The backend is reading the document and proposing entity and relationship candidates.
+              NEXUS is reading the file and looking for people, numbers, places and the links between them.
               This page refreshes automatically — nothing is invented or pre-filled.
             </p>
           </div>
@@ -359,7 +359,7 @@ export function DocumentReviewPage() {
                     <div className="min-w-0 flex-1 basis-72">
                       <p className="text-[13px] text-navy-800">
                         <span className="font-medium">{rel.source_name || '—'}</span>
-                        <span className="mx-2 inline-flex"><Badge variant="info">{rel.relationship_type}</Badge></span>
+                        <span className="mx-2 inline-flex"><Badge variant="info">{words(rel.relationship_type)}</Badge></span>
                         <span className="font-medium">{rel.target_name || '—'}</span>
                       </p>
                       <p className="figure mt-0.5 text-[10.5px] text-navy-400">
@@ -396,7 +396,7 @@ export function DocumentReviewPage() {
                         loading={actingId === `rel-${rel.id}`}
                         title={rel.endpoints_confirmed ? undefined : 'Accept both endpoint entities first'}
                         onClick={() => runAction(`rel-${rel.id}`,
-                          async () => { await documentService.acceptRelationship(doc.id, rel.id); toast.success(`Relationship ${rel.relationship_type} confirmed.`); })}
+                          async () => { await documentService.acceptRelationship(doc.id, rel.id); toast.success('Link accepted.'); })}
                       >
                         {rel.status === 'ACCEPTED' ? 'Confirmed' : 'Accept'}
                       </Button>

@@ -26,7 +26,6 @@ class TestHealth:
         body = r.json()
         assert body["status"] in ("ok", "degraded")
         assert body["version"]
-        assert body["synthetic_data_only"] is True
         assert body["database"]["connected"] is True
 
     def test_health_has_no_graph_database_dependency(self, client):
@@ -84,7 +83,7 @@ class TestCases:
 
     def test_detail_shape(self, client, investigator):
         r = client.get("/api/v1/cases", headers=investigator)
-        first = r.json()[0]
+        first = next(c for c in r.json() if c["case_number"] == "CASE-2026-001")
         d = client.get(f"/api/v1/cases/{first['id']}", headers=investigator)
         assert d.status_code == 200
         body = d.json()
@@ -163,15 +162,6 @@ class TestCases:
         rels = client.get(f"/api/v1/cases/{case['id']}/relationships",
                           headers=investigator).json()
         assert rels[0]["source_label"] and rels[0]["target_label"]
-
-    def test_create_simulation(self, client, investigator):
-        r = client.get("/api/v1/cases", headers=investigator)
-        case = next(c for c in r.json() if c["case_number"] == "CASE-2026-001")
-        r = client.post(f"/api/v1/cases/{case['id']}/simulations", headers=investigator,
-                        json={"name": "Automated test simulation",
-                              "description": "Created by pytest; safe to delete."})
-        assert r.status_code == 201
-        assert r.json()["name"] == "Automated test simulation"
 
     def test_meridian_import_present(self, client, investigator):
         """The existing analysis corpus must be projected into the new model."""

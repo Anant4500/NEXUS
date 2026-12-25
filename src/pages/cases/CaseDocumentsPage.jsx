@@ -15,7 +15,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { documentService, V1Error } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, words } from '@/lib/utils';
 
 /**
  * Case documents — the upload & processing surface of the case workspace.
@@ -185,7 +185,7 @@ export function CaseDocumentsPage() {
                         {d.filename}
                       </Link>
                       <p className="figure mt-0.5 pl-5.5 text-[10.5px] text-navy-300">
-                        doc {d.id} · {d.file_type?.toUpperCase()}
+                        doc {d.id} · {words(d.file_type).toUpperCase()}
                         {d.read_as && d.read_as !== 'unclear' ? ` · ${READ_AS[d.read_as]}` : ''}
                         {d.language ? ` · ${d.language.toUpperCase()}` : ''}
                       </p>

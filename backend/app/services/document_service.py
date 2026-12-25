@@ -277,7 +277,7 @@ def _fail_fresh(doc_id: int, message: str) -> None:
                      ).total_seconds(), 2)
             db.commit()
             record_audit(db, _uploader_current(db, doc), "DOCUMENT_PROCESSING_FAILED",
-                         "document", str(doc.id), {"error": message[:500]})
+                         "document", str(doc.id), {"case_id": doc.case_id, "error": message[:500]})
     finally:
         db.close()
 

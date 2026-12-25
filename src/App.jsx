@@ -38,7 +38,6 @@ import { CaseReviewPage } from '@/pages/cases/CaseReviewPage';
 import { CaseTimelinePage } from '@/pages/cases/CaseTimelinePage';
 import { CaseMapPage } from '@/pages/cases/CaseMapPage';
 import { CaseHypothesesPage, CaseContradictionsPage, CaseGapsPage } from '@/pages/cases/CaseRecordPages';
-import { CaseSimulationPage } from '@/pages/cases/CaseSimulationPage';
 import { InvestigationIntelligencePage } from '@/pages/cases/InvestigationIntelligencePage';
 import { CopilotPage } from '@/pages/cases/CopilotPage';
 import { CaseCopilotPage } from '@/pages/cases/CaseCopilotPage';
@@ -46,7 +45,16 @@ import { CaseSnapshotsPage } from '@/pages/cases/CaseSnapshotsPage';
 import { UsersPage } from '@/pages/UsersPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+
+/**
+ * A page about one thing starts afresh when the address names another one.
+ * Otherwise the previous case would stay on screen under the new address,
+ * also when that case does not exist or may not be opened.
+ */
+function OnePer({ param, page: Page }) {
+  return <Page key={useParams()[param]} />;
+}
 
 export default function App() {
   const Router = detectRouter();
@@ -89,23 +97,24 @@ export default function App() {
 
                 {/* Live case area — served by the platform API (backend/) */}
                 <Route path="/cases" element={<CasesPage />} />
-                <Route path="/cases/:caseId" element={<CaseLayout />}>
+                <Route path="/cases/:caseId" element={<OnePer param="caseId" page={CaseLayout} />}>
                   <Route index element={<CaseOverviewPage />} />
                   <Route path="team" element={<CaseTeamPage />} />
                   <Route path="documents" element={<CaseDocumentsPage />} />
                   <Route path="entities" element={<CaseEntitiesPage />} />
-                  <Route path="entities/:entityId" element={<CaseEntityProfilePage />} />
+                  <Route path="entities/:entityId" element={<OnePer param="entityId" page={CaseEntityProfilePage} />} />
                   <Route path="relationships" element={<CaseRelationshipsPage />} />
                   <Route path="graph" element={<CaseGraphPage />} />
                   <Route path="evidence" element={<CaseEvidencePage />} />
-                  <Route path="documents/:documentId" element={<DocumentReviewPage />} />
+                  <Route path="documents/:documentId" element={<OnePer param="documentId" page={DocumentReviewPage} />} />
                   <Route path="timeline" element={<CaseTimelinePage />} />
                   <Route path="map" element={<CaseMapPage />} />
                   <Route path="impact" element={<CaseImpactPage />} />
                   <Route path="hypotheses" element={<CaseHypothesesPage />} />
                   <Route path="contradictions" element={<CaseContradictionsPage />} />
                   <Route path="gaps" element={<CaseGapsPage />} />
-                  <Route path="simulation" element={<CaseSimulationPage />} />
+                  {/* Trying out what happens without a piece of evidence is on the Impact tab. */}
+                  <Route path="simulation" element={<Navigate to="../impact" replace />} />
                   <Route path="investigation" element={<InvestigationIntelligencePage />} />
                   <Route path="copilot" element={<CaseCopilotPage />} />
                   <Route path="reports" element={<CaseReportsPage />} />

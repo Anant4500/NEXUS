@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
 import { caseService, documentService, V1Error } from '@/services/v1';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, words } from '@/lib/utils';
 
 const ACTIVE = new Set(['UPLOADED', 'PROCESSING']);
 const POLL_MS = 4000; // real backend status, no invented progress
@@ -119,7 +119,7 @@ export function DocumentsPanel({ caseFile }) {
           icon={AlertTriangle}
           title={error instanceof V1Error && error.offline ? 'Backend unreachable' : 'Documents unavailable'}
           description={error.offline
-            ? 'Start the backend (python3 backend/run.py) and retry.'
+            ? 'NEXUS does not answer at the moment. Try again in a minute.'
             : error.message}
           action={<Button variant="outline" size="sm" icon={RefreshCw} onClick={reload}>Retry</Button>}
           compact
@@ -145,7 +145,7 @@ export function DocumentsPanel({ caseFile }) {
                   {doc.filename}
                 </p>
                 <p className="figure text-[10.5px] text-navy-400">
-                  {doc.file_type?.toUpperCase() || '—'} · {doc.file_size != null ? `${(doc.file_size / 1024).toFixed(1)} KB` : '—'}
+                  {words(doc.file_type).toUpperCase() || '—'} · {doc.file_size != null ? `${(doc.file_size / 1024).toFixed(1)} KB` : '—'}
                   {' · uploaded '}{formatDateTime(doc.uploaded_at)}
                   {doc.uploaded_by_name ? ` by ${doc.uploaded_by_name}` : ''}
                 </p>

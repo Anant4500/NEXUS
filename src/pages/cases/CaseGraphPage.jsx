@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { words } from '@/lib/utils';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Network, Sparkles, X, Search, FileSearch, FileText, User, Clock, MapPin, ZoomIn, ZoomOut } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -362,7 +363,7 @@ export function CaseGraphPage() {
                     return (
                       <li key={r.id} className="flex items-center justify-between gap-2 text-[12px]">
                         <span className="font-mono text-[10.5px] text-navy-400">
-                          {outgoing ? '→' : '←'} {r.relationship_type}
+                          {outgoing ? '→' : '←'} {words(r.relationship_type)}
                         </span>
                         <button
                           type="button"

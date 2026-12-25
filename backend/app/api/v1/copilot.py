@@ -53,9 +53,7 @@ def copilot_status() -> CopilotStatus:
                  "hypotheses, structured claims), with citations, computed "
                  "confidence and multilingual search. An optional Gemini "
                  "provider can write answer prose — only validated prose; "
-                 "data, citations and confidence are always deterministic. "
-                 "Operation Meridian corpus questions remain served by the "
-                 "analysis engine's NLQ (POST /api/query)."),
+                 "data, citations and confidence are always deterministic."),
         available=[
             "case-scoped natural-language questions (12 intents)",
             "citations to the exact confirmed records behind every answer",

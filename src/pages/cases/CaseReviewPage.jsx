@@ -27,7 +27,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, documentService, V1Error } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
-import { cn, formatEvidenceTime } from '@/lib/utils';
+import { cn, formatEvidenceTime, words } from '@/lib/utils';
 
 /**
  * Case-level review queue — the five sections of work waiting on a human
@@ -264,7 +264,7 @@ export function CaseReviewPage() {
               <div className="min-w-0">
                 <p className="text-[13px] text-navy-800">
                   <span className="font-medium">{r.source_name}</span>
-                  <span className="figure mx-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-navy-500">{r.relationship_type}</span>
+                  <span className="figure mx-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-navy-500">{words(r.relationship_type)}</span>
                   <span className="font-medium">{r.target_name}</span>
                 </p>
                 <p className="mt-0.5 text-[11px] text-navy-400">
@@ -299,7 +299,7 @@ export function CaseReviewPage() {
               <li key={cl.id} className="px-4 py-3">
                 <p className="text-[13px] text-navy-800">
                   <span className="font-medium">{cl.subject}</span>
-                  <span className="figure mx-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-navy-500">{cl.predicate}</span>
+                  <span className="figure mx-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-navy-500">{words(cl.predicate)}</span>
                   <span className="font-medium">{cl.object}</span>
                 </p>
                 <p className="mt-0.5 text-[11px] text-navy-400">

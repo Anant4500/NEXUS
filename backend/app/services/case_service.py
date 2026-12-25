@@ -21,14 +21,15 @@ def list_cases_out(db: Session, only_ids: list[int] | None = None) -> list[CaseL
     """Case registry. ``only_ids=None`` means every case; otherwise only
     those, which is how cases stay invisible to people not on the team."""
     cases = repo.list_cases(db, only_ids)
-    teams = case_team.leads_and_sizes(db, [c.id for c in cases])
+    ids = [c.id for c in cases]
+    teams, counts, latest = case_team.leads_and_sizes(db, ids), repo.counts(db, ids), repo.latest_event_times(db, ids)
     out = []
     for case in cases:
         leads, size = teams.get(case.id, ([], 0))
         out.append(CaseListItem(
             **{c.name: getattr(case, c.name) for c in case.__table__.columns},
-            counts=repo.counts_for(case),
-            latest_event_at=repo.latest_event_at(case),
+            counts=counts[case.id],
+            latest_event_at=latest.get(case.id),
             lead_names=leads, team_size=size,
         ))
     return out
@@ -55,18 +56,21 @@ def get_case_detail(db: Session, case_id: int, user: User) -> CaseDetail:
     case = repo.get_case(db, case_id)
     leads, team_size = case_team.leads_and_sizes(db, [case_id]).get(case_id, ([], 0))
 
+    # who and what matters most: the most connected first
     degrees = repo.entity_degrees(case)
+    key = sorted((e for e in case.entities if e.entity_type not in ("event", "case_reference", "case")),
+                 key=lambda e: (-degrees.get(e.id, 0), e.entity_type != "person", e.canonical_name.lower()))
     key_entities = [
         {"id": e.id, "type": e.entity_type, "canonical_name": e.canonical_name,
          "aliases": (e.meta or {}).get("aliases", []),
          "connection_count": degrees.get(e.id, 0),
          "metadata": e.meta}
-        for e in repo.entities(db, case)[:25]
+        for e in key[:12]
     ]
     latest = [
         {"id": ev.id, "event_type": ev.event_type, "timestamp": ev.timestamp,
          "description": ev.description}
-        for ev in reversed(repo.timeline_events(db, case)[:8])
+        for ev in reversed([e for e in repo.timeline_events(db, case) if e.timestamp][-8:])
     ]
     links = [CrossCaseLink(**{**l, "shared_count": len(l.get("shared_entities", []))})
              for l in repo.cross_case_links(
@@ -75,7 +79,7 @@ def get_case_detail(db: Session, case_id: int, user: User) -> CaseDetail:
     return CaseDetail(
         **{c.name: getattr(case, c.name) for c in case.__table__.columns},
         created_by_name=case.created_by_name,
-        counts=repo.counts_for(case),
+        counts=repo.counts(db, [case_id])[case_id],
         my_access=case_access.my_access(db, case, user),
         lead_names=leads, team_size=team_size,
         key_entities=key_entities,

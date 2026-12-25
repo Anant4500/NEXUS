@@ -54,7 +54,7 @@ function toV1Error(error) {
     // plain text. Both are infrastructure failures, not API rejections.)
     if (status == null || (status >= 500 && !error.response.data?.detail)) {
       return new V1Error(
-        'The platform backend is not reachable. Start the backend (python3 backend/run.py) and reload.',
+        'NEXUS does not answer at the moment. Try again in a minute.',
         { status: status || 0, offline: true }
       );
     }

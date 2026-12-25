@@ -92,7 +92,7 @@ export function DashboardPage() {
       id: `act-${c.id}`,
       type: c.last_analysis_at ? 'graph_analysis' : 'case_updated',
       message: `Case ${c.case_number}`,
-      detail: `${c.title} (${c.workflow_state || c.status})`,
+      detail: `${c.title} · ${(c.workflow_state || c.status).replace(/_/g, ' ').toLowerCase()}`,
       at: c.last_analysis_at || c.updated_at || c.created_at,
       to: `/cases/${c.id}`,
       caseCode: c.case_number,
@@ -211,10 +211,9 @@ export function DashboardPage() {
                       <tr>
                         <Th>Case File</Th>
                         <Th>Workflow State</Th>
-                        <Th>Entities / Links</Th>
+                        <Th>Items / Links</Th>
                         <Th>Evidence</Th>
                         <Th>Last Analysis</Th>
-                        <Th className="text-right">Action</Th>
                       </tr>
                     </THead>
                     <TBody>
@@ -237,26 +236,14 @@ export function DashboardPage() {
                             </Badge>
                           </td>
                           <td className="px-4 py-3 text-[12.5px] text-navy-600">
-                            <span className="font-mono text-navy-800">{c.counts?.entities || 0}</span> ent ·{' '}
-                            <span className="font-mono text-navy-800">{c.counts?.relationships || 0}</span> rel
+                            <span className="font-mono text-navy-800">{c.counts?.entities || 0}</span> /{' '}
+                            <span className="font-mono text-navy-800">{c.counts?.relationships || 0}</span>
                           </td>
                           <td className="px-4 py-3 text-[12.5px] text-navy-600">
-                            <span className="font-mono text-navy-800">{c.counts?.evidence || 0}</span> items
+                            <span className="font-mono text-navy-800">{c.counts?.evidence || 0}</span>
                           </td>
                           <td className="px-4 py-3 text-[11.5px] text-navy-400">
                             {c.last_analysis_at ? timeAgo(c.last_analysis_at) : 'Not analyzed'}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/cases/${c.id}`);
-                              }}
-                              className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-navy-700 shadow-sm transition-colors hover:border-teal-400 hover:bg-teal-50 hover:text-teal-800"
-                            >
-                              Open
-                            </button>
                           </td>
                         </Tr>
                       ))}
@@ -280,21 +267,21 @@ export function DashboardPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <Server className="h-4 w-4 shrink-0 text-navy-400" aria-hidden />
-                    <span className="flex-1 text-[13px] text-navy-600">NetworkX Intelligence</span>
-                    <Badge variant="success">In-Process</Badge>
+                    <span className="flex-1 text-[13px] text-navy-600">Analysis</span>
+                    <Badge variant="success">Ready</Badge>
                   </div>
                   <div className="flex items-center gap-3">
                     <FolderOpen className="h-4 w-4 shrink-0 text-navy-400" aria-hidden />
                     <span className="flex-1 text-[13px] text-navy-600">Evidence Storage</span>
                     <Badge variant={health?.storage?.ok ? 'success' : 'neutral'}>
-                      {health?.storage?.backend ? health.storage.backend.toUpperCase() : 'Ready'}
+                      {health?.storage?.ok ? 'Ready' : 'Not reachable'}
                     </Badge>
                   </div>
                   <div className="flex items-center gap-3">
                     <Activity className="h-4 w-4 shrink-0 text-navy-400" aria-hidden />
                     <span className="flex-1 text-[13px] text-navy-600">Document Processing</span>
                     <Badge variant={health?.worker?.active ? 'success' : 'neutral'}>
-                      {health?.worker?.active ? 'Worker Active' : 'Pipeline Ready'}
+                      {health?.worker?.active ? 'Ready' : 'Separate service'}
                     </Badge>
                   </div>
                   <p className="pt-2 text-[11px] leading-relaxed text-navy-400 border-t border-line-soft">

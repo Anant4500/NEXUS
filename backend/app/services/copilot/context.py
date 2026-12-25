@@ -20,9 +20,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...models import Case, GraphFinding, InvestigationHypothesis
-from ..graph_intelligence.graph_builder import build_case_graph
+from ..graph_intelligence.graph_builder import build_case_graph, compute_graph_version
 from ..language import normalize_for_match, transliterate
-from ..investigation_intelligence.data import Stage4Data, load_stage4_data
+from ..investigation_intelligence.data import (Stage4Data, compute_stage4_version,
+                                                load_stage4_data)
+from ..investigation_intelligence.finding_service import STAGE3_FINDING_TYPES
 
 
 def _norm(name: str) -> str:
@@ -109,6 +111,20 @@ def load_case_context(db: Session, case: Case) -> CaseContext:
     hyps = db.execute(select(InvestigationHypothesis).where(
         InvestigationHypothesis.case_id == case.id
     ).order_by(InvestigationHypothesis.id)).scalars().all()
-    return CaseContext(case=case, data=data, graph=graph,
-                       findings=list(findings), hypotheses=list(hyps),
-                       db=db)
+    network = [f for f in findings if f.finding_type in STAGE3_FINDING_TYPES]
+    others = [f for f in findings if f.finding_type not in STAGE3_FINDING_TYPES]
+    generated = [h for h in hyps if h.hypothesis_type != "INVESTIGATOR"]
+    own = [h for h in hyps if h.hypothesis_type == "INVESTIGATOR"]
+    return CaseContext(
+        case=case, data=data, graph=graph, db=db,
+        findings=[*_latest(network, compute_graph_version(data.entities, data.relationships)),
+                  *_latest(others, compute_stage4_version(data))],
+        hypotheses=[*_latest(generated, compute_stage4_version(data)), *own])
+
+
+def _latest(results: list, version: str) -> list:
+    """Every analysis keeps its results. An answer uses those of the present
+    data, or else of the newest analysis, so that nothing is said twice."""
+    if results and all(r.graph_version != version for r in results):
+        version = results[-1].graph_version
+    return [r for r in results if r.graph_version == version]

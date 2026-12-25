@@ -1,4 +1,5 @@
 export { default as client, request, V1Error } from './client';
+export * as alertService from './alertService';
 export * as caseService from './caseService';
 export * as copilotService from './copilotService';
 export * as documentService from './documentService';

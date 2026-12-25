@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { DataTable } from '@/components/tables/DataTable';
 import { StatusBadge, PriorityBadge } from '@/components/cases/StatusBadge';
 import { useCnaResource } from '@/hooks/useCnaResource';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { caseService, V1Error } from '@/services/v1';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -104,6 +105,7 @@ function NewCaseModal({ onClose, onCreated }) {
 
 /** The cases the signed-in user can open. `?new=1` opens the new-case form. */
 export function CasesPage() {
+  useDocumentTitle('Cases');
   const navigate = useNavigate();
   const { data: cases, error, loading, reload } = useCnaResource(() => caseService.listCases(), []);
   const { user } = useAuth();
@@ -174,8 +176,8 @@ export function CasesPage() {
             actions={<Button variant="outline" icon={ServerOff} onClick={reload}>Retry</Button>}
           />
           <ErrorState
-            title="Case backend unreachable"
-            description="The case registry is live-backed and has no offline fallback. Start the backend (python3 backend/run.py) and retry."
+            title="No connection to NEXUS"
+            description="NEXUS does not answer at the moment. Try again in a minute."
             onRetry={reload}
           />
         </div>

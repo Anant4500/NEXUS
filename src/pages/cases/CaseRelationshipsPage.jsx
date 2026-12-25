@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, words } from '@/lib/utils';
 
 /**
  * Case relationships — the CONFIRMED typed links of this case. Every row
@@ -61,7 +61,7 @@ export function CaseRelationshipsPage() {
                       <td className="px-4 py-2.5 font-medium text-navy-800">{r.source_label}</td>
                       <td className="px-3 py-2.5">
                         <span className="figure rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-navy-600">
-                          {r.relationship_type}
+                          {words(r.relationship_type)}
                         </span>
                         {typeof r.confidence === 'number' && (
                           <span className="figure ml-1.5 text-[10px] text-navy-300">

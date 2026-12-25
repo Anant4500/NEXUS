@@ -1,14 +1,15 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Bell, Search, Sparkles, ChevronRight } from 'lucide-react';
+import { Menu, Search, Sparkles, ChevronRight } from 'lucide-react';
 import { IconButton } from '@/components/ui/Button';
-import { Dropdown } from '@/components/ui/Dropdown';
 import { ThemeToggleButton } from '@/components/ui/ThemeToggle';
-import { NotificationsDropdown } from './NotificationsDropdown';
+import { AlertsBell } from './AlertsBell';
 import { DEMO_TOUR_EVENT } from '@/components/demo/DemoModeTour';
 import { openCommandPalette } from './CommandPalette';
 import { UserMenu } from './UserMenu';
 import { getPageContext } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
+
+const SHORTCUT = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘K' : 'Ctrl K';
 
 /** Where you are, as a short trail rather than a single word. */
 function Trail() {
@@ -86,7 +87,7 @@ export function Topbar({ onMenu }) {
             <Search className="h-3.5 w-3.5" aria-hidden />
             <span className="text-[12.5px]">Search…</span>
             <kbd className="figure ml-6 rounded border border-line px-1.5 py-px text-[10px] text-navy-400">
-              ⌘K
+              {SHORTCUT}
             </kbd>
           </button>
 
@@ -110,9 +111,7 @@ export function Topbar({ onMenu }) {
 
           <ThemeToggleButton />
 
-          <Dropdown width={316} trigger={<IconButton icon={Bell} label="Notifications" variant="outline" />}>
-            <NotificationsDropdown />
-          </Dropdown>
+          <AlertsBell />
 
           <UserMenu />
         </div>

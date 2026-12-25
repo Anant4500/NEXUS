@@ -62,8 +62,6 @@ def test_sign_in_and_out(browser, account):
     assert r.status_code == 200
     assert r.json()["email"] == account.email and r.json()["role"] == "INVESTIGATOR"
     assert browser.get("/api/v1/auth/me").json()["id"] == account.id
-    # the same sign-in works on both APIs
-    assert browser.get("/api/me").status_code == 200
 
     stolen = browser.cookies.get(sessions.COOKIE_NAME)
     assert browser.post("/api/v1/auth/logout").status_code == 204
@@ -85,7 +83,7 @@ def test_wrong_email_and_wrong_password_look_the_same(browser, account):
 
 
 def test_no_session_no_access(browser):
-    for path in ("/api/v1/auth/me", "/api/v1/cases", "/api/stats"):
+    for path in ("/api/v1/auth/me", "/api/v1/cases", "/api/v1/alerts", "/api/v1/map"):
         assert browser.get(path).status_code == 401
     for bad in ("Bearer nonsense", "Bearer ", "Basic abc", ""):
         r = browser.get("/api/v1/cases", headers={"Authorization": bad})

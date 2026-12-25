@@ -726,12 +726,7 @@ class TestAnalysisEndpoints:
         assert all(c["shared_entities"] for c in conns)  # only real links
 
 
-class TestLegacyNotBroken:
-    def test_legacy_endpoints_still_work(self, client, investigator):
-        for path in ("/api/stats", "/api/graph", "/api/findings", "/legacy"):
-            r = client.get(path, headers=investigator)
-            assert r.status_code == 200, f"{path} -> {r.status_code}"
-
+class TestCaseRoutesNotBroken:
     def test_existing_case_endpoints_still_work(self, client, investigator, case1):
         for path in (f"/api/v1/cases/{case1}",
                      f"/api/v1/cases/{case1}/entities",

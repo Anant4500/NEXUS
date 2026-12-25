@@ -82,18 +82,10 @@ export function listGaps(caseId) {
   return request('get', `/cases/${caseId}/gaps`);
 }
 
-export function listSimulations(caseId) {
-  return request('get', `/cases/${caseId}/simulations`);
-}
-
-export function createSimulation(caseId, payload) {
-  return request('post', `/cases/${caseId}/simulations`, payload);
-}
-
 export default {
   listCases, getCase, createCase,
   listDocuments, listEntities, getEntityProfile, listRelationships, listEvidence,
   listTimeline, listLocations, listHypotheses, listContradictions,
-  listGaps, listSimulations, createSimulation,
+  listGaps,
   listSnapshots, createSnapshot, getSnapshot, compareSnapshots,
 };

@@ -192,7 +192,7 @@ export function FindingsBody({ loading, data, error, onRetry, analyzed, onHighli
         <EmptyState
           icon={Network}
           title="Not analyzed yet"
-          description="Run the analysis to compute cross-case links, bridge entities, hidden connections, clusters and connectivity metrics from the confirmed case data. If the case has little confirmed data, the backend reports “insufficient confirmed graph data” instead of guessing."
+          description="Run the analysis to compute cross-case links, bridge entities, hidden connections, clusters and connectivity metrics from the confirmed case data. If the case has little confirmed data, NEXUS says so instead of guessing."
         />
       ) : (
         <>

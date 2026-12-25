@@ -22,7 +22,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, investigationService } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, words } from '@/lib/utils';
 
 const STATE_LABEL = {
   'not-analyzed': 'Not analyzed yet',
@@ -172,7 +172,7 @@ export function CaseReportsPage() {
                     <p className="min-w-0 truncate text-[12.5px] font-medium text-navy-800">{f.title}</p>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {f.details?.severity && <Badge variant={f.details.severity === 'HIGH' ? 'danger' : 'warning'}>{f.details.severity}</Badge>}
-                      <Badge variant="default">{f.finding_type.replace(/_/g, ' ')}</Badge>
+                      <Badge variant="default">{words(f.finding_type)}</Badge>
                     </span>
                   </div>
                   {f.summary && <p className="mt-0.5 text-[11.5px] text-navy-500">{f.summary}</p>}
@@ -258,7 +258,7 @@ export function CaseReportsPage() {
               {(audit?.entries || []).map((e) => (
                 <tr key={e.id}>
                   <td className="figure whitespace-nowrap px-4 py-1.5 text-navy-400">{formatDateTime(e.timestamp)}</td>
-                  <td className="figure px-3 py-1.5 text-navy-700">{e.action}</td>
+                  <td className="figure px-3 py-1.5 text-navy-700">{words(e.action)}</td>
                   <td className="px-3 py-1.5 text-navy-500">
                     {e.resource_type}{e.resource_id ? ` #${e.resource_id}` : ''}
                   </td>

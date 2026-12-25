@@ -17,6 +17,7 @@ NetworkX over the relational data.
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 
 from pydantic import model_validator
@@ -117,6 +118,13 @@ class Settings(BaseSettings):
         "font-src 'self' data:; connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
+    # -- maps ----------------------------------------------------------------------
+    # Where the street map behind the pins comes from. The provider sees which
+    # area somebody looks at (never the case, the names or the pins). Point it
+    # at a map server of your own, or leave it empty for pins without streets.
+    map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    map_attribution: str = "&copy; OpenStreetMap contributors"
+
     # -- observability (phase 1) ---------------------------------------------------
     # "text" (default, human-readable) or "json" (one JSON object per line)
     log_format: str = "text"
@@ -145,6 +153,14 @@ class Settings(BaseSettings):
         if not self.storage_root:
             self.storage_root = os.path.join(self.data_dir, "files")
         return self
+
+    @property
+    def content_security_policy(self) -> str:
+        """``security_csp``, which also has to allow the pictures of the map."""
+        site = re.match(r"https?://[^/{}]+", self.map_tile_url or "")
+        if site is None or site.group(0) in self.security_csp:
+            return self.security_csp
+        return self.security_csp.replace("img-src ", f"img-src {site.group(0)} ", 1)
 
     @property
     def gemini_configured(self) -> bool:

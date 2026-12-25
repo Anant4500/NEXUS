@@ -34,7 +34,7 @@ import datetime as _dt
 import re
 
 from .contradiction_engine import (ContradictionResult, haversine_km,
-                                   MAX_CONTRADICTIONS)
+                                   MAX_CONTRADICTIONS, when)
 from .data import ClaimRecord, Stage4Data
 
 _EPOCH = _dt.datetime.min.replace(tzinfo=_dt.timezone.utc)
@@ -133,7 +133,7 @@ def detect_claim_contradictions(d: Stage4Data):
                     sev = "HIGH" if delta_min <= NEAR_MIN else "MEDIUM"
                     margin = round(1.0 - (delta_min / TIME_TOLERANCE_MIN), 3)
                     title = (f"Potential evidence contradiction: {subject} — "
-                             f"{name_a} vs {name_b}")
+                             f"{name_a} vs {name_b}, {when(a.event_time)}")
                     out.append(ContradictionResult(
                         contradiction_type="EVIDENCE_CONTRADICTION",
                         title=title,
@@ -182,12 +182,15 @@ def detect_claim_contradictions(d: Stage4Data):
                         else b.normalized_value
                     if obj_a is None or obj_b is None or obj_a == obj_b:
                         continue
+                    names = {e.id: e.canonical_name for e in d.entities}
+                    obj_a, obj_b = (names.get(o, o) for o in (obj_a, obj_b))
                     sev = "HIGH" if delta_min <= NEAR_MIN else "MEDIUM"
                     margin = round(1.0 - (delta_min / TIME_TOLERANCE_MIN), 3)
                     out.append(ContradictionResult(
                         contradiction_type="EVIDENCE_CONTRADICTION",
                         title=(f"Potential evidence contradiction: {subject} — "
-                               f"{predicate} {obj_a} vs {obj_b}"),
+                               f"{predicate.replace('_', ' ').lower()} {obj_a} vs {obj_b}, "
+                               f"{when(a.event_time)}"),
                         summary=(f"Two confirmed evidence claims record the "
                                  f"same subject and predicate ({predicate}) "
                                  f"with different objects within "

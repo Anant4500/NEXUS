@@ -29,7 +29,6 @@ export const v1CaseTabs = [
   { to: 'contradictions', label: 'Contradictions' },
   { to: 'gaps', label: 'Gaps' },
   { to: 'impact', label: 'Impact' },
-  { to: 'simulation', label: 'Simulation' },
   { to: 'copilot', label: 'Copilot' },
   { to: 'reports', label: 'Reports' },
   { to: 'snapshots', label: 'Snapshots' },

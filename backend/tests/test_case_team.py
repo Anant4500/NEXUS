@@ -155,17 +155,17 @@ def test_without_signing_in_every_route_is_closed(client, secret):
 def test_lists_and_search_show_an_outsider_nothing(client, investigator, investigator_b, secret):
     lists = [p for p, m in app.openapi()["paths"].items()
              if p.startswith(API) and "get" in m and "{" not in p and p != f"{API}/users"]
-    assert f"{API}/cases" in lists and f"{API}/entities" in lists and f"{API}/search" in lists
+    assert {f"{API}/cases", f"{API}/alerts", f"{API}/search"} <= set(lists)
     for path in lists:
         r = client.get(path, headers=investigator_b, params={"q": MARK})
         body = r.text.replace(f'"query":"{MARK}"', "")
         assert r.status_code == 200, (path, r.text[:200])
         assert MARK not in body and secret.number not in body, path
-        if path.rsplit("/", 1)[1] in ("documents", "entities", "evidence", "search", "timeline"):
+        if path.endswith("/search"):
             assert client.get(path, headers=investigator_b,
                               params={"case_id": secret.id, "q": MARK}).status_code == 404, path
     # control: the lead does find it
-    assert MARK in client.get(f"{API}/entities", headers=investigator).text
+    assert MARK in client.get(f"{API}/cases/{secret.id}/entities", headers=investigator).text
     found = client.get(f"{API}/search", headers=investigator, params={"q": MARK}).json()
     assert {"case", "entity", "document"} <= {hit["result_type"] for hit in found["results"]}
 
@@ -202,12 +202,6 @@ def test_an_analyst_on_the_team_can_read_but_change_nothing(client, investigator
         elif path not in READ_ONLY_POSTS and r.status_code != 403:
             writable.append(f"{method} {path} -> {r.status_code}")
     assert writable == []
-
-
-def test_an_analyst_cannot_change_the_shared_corpus(client, analyst):
-    for path, body in (("quick-add", {"kind": "fir", "fields": {}}), ("new", None)):
-        assert client.post(f"/api/case/{path}", headers=analyst, json=body).status_code == 403
-    assert client.get("/api/stats", headers=analyst).status_code == 200
 
 
 # ============================================================ other cases

@@ -1,24 +1,15 @@
-import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { useMemo } from 'react';
+import { MapContainer, Marker, Popup, Polyline } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { WifiOff, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
+import { FitPoints } from './FitPoints';
+import { StreetTiles } from './StreetTiles';
 import { LOCATION_TYPES } from '@/lib/constants';
 import { Badge } from '@/components/ui/Badge';
 import { formatDate } from '@/lib/utils';
 
-function FitBounds({ points }) {
-  const map = useMap();
-  useEffect(() => {
-    if (!points.length) return undefined;
-    if (points.length === 1) {
-      map.setView(points[0], 14);
-    } else {
-      map.fitBounds(L.latLngBounds(points), { padding: [42, 42] });
-    }
-  }, [points, map]);
-  return null;
-}
+const NONE = [];
 
 function pinIcon(color) {
   return L.divIcon({
@@ -43,18 +34,16 @@ function stopIcon(index) {
 }
 
 /**
- * Case map. Markers and movement traces are driven entirely by enriched
- * mock locations + recorded movement legs from the service layer — the UI
- * never invents coordinates. Street tiles need internet; an inline notice
- * appears when they cannot load (offline preview).
+ * Map of recorded places and movements. The UI never invents coordinates.
  */
-export function InvestigationMap({ locations = [], movementLegs = [], className, resetKey = 0 }) {
-  const [tileError, setTileError] = useState(false);
-  const points = locations.map((l) => [l.lat, l.lng]);
-  movementLegs.forEach((leg) => {
-    points.push([leg.from.lat, leg.from.lng]);
-    points.push([leg.to.lat, leg.to.lng]);
-  });
+export function InvestigationMap({ locations = NONE, movementLegs = NONE, className, resetKey = 0 }) {
+  const points = useMemo(
+    () => [
+      ...locations.map((l) => [l.lat, l.lng]),
+      ...movementLegs.flatMap((leg) => [[leg.from.lat, leg.from.lng], [leg.to.lat, leg.to.lng]]),
+    ],
+    [locations, movementLegs]
+  );
   const center = points[0] || [18.7606, 73.8623];
 
   if (!locations.length) return null;
@@ -62,11 +51,7 @@ export function InvestigationMap({ locations = [], movementLegs = [], className,
   return (
     <div className={`relative ${className || 'h-[540px] w-full'}`}>
       <MapContainer key={resetKey} center={center} zoom={11} scrollWheelZoom className="h-full w-full">
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          eventHandlers={{ tileerror: () => setTileError(true) }}
-        />
+        <StreetTiles />
 
         {/* Recorded movement between mapped locations */}
         {movementLegs.map((leg) => (
@@ -130,17 +115,8 @@ export function InvestigationMap({ locations = [], movementLegs = [], className,
             </Marker>
           );
         })}
-        <FitBounds points={points} />
+        <FitPoints points={points} zoom={14} />
       </MapContainer>
-      {tileError && (
-        <div className="absolute left-1/2 top-3 z-[500] flex max-w-[92%] -translate-x-1/2 items-start gap-2 rounded-lg border border-amber-200 bg-white/95 px-3 py-2 text-xs text-amber-800 shadow-dropdown">
-          <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span>
-            Street tiles could not load (offline preview). Markers, movement traces and coordinates are still plotted — tiles
-            appear when the app has internet access.
-          </span>
-        </div>
-      )}
     </div>
   );
 }

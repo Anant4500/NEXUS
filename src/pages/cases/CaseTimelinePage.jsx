@@ -9,7 +9,7 @@ import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { formatEvidenceTime } from '@/lib/utils';
+import { formatEvidenceTime, words } from '@/lib/utils';
 
 /**
  * Case timeline — dated occurrences in chronological order.
@@ -60,7 +60,7 @@ export function CaseTimelinePage() {
       header: 'When',
       render: (e) => <span className="figure text-[11.5px] text-navy-600">{formatEvidenceTime(e.timestamp)}</span>,
     },
-    { key: 'event_type', header: 'Type', render: (e) => <Badge variant="teal">{e.event_type}</Badge> },
+    { key: 'event_type', header: 'Type', render: (e) => <Badge variant="teal">{words(e.event_type)}</Badge> },
     {
       key: 'description',
       header: 'Event',

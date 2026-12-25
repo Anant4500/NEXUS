@@ -31,6 +31,7 @@ NEXUS is a shared workspace for criminal investigations.
 | Run analysis | **Works** at any point in a case since step 6 | Done |
 | Search | **Works** since step 6, also inside files and in every way of writing a number or name | Done |
 | Investigation report | **Works** since step 7: a PDF, numbered and kept with its fingerprint | Done |
+| Know what the others did | **Works** since step 8: the bell shows what happened in your cases | Done |
 
 ### How call and phone lists were read before step 5
 
@@ -152,21 +153,40 @@ Built for a public website from the start:
 
 **Known limits:** the report text is in English. Long lists are shortened to the most important entries, and the report says so. Copying Hindi, Marathi or Urdu text out of the PDF can give wrong letters, although they are printed correctly.
 
-### Step 8: Remaining screens
+### Step 8: Remaining screens ✅ Done
 
-- **Done early:** the separate Investigations section is removed. It was an older copy of Cases that was never connected. Its addresses now open Cases, and the Demo tour walks through a real demo case.
-- Remove the backend's old analysis addresses that no screen uses any more, or keep only what step 6 needs.
-- Send real alerts to the bell in the top bar. It is empty today.
-- Check every menu item in both development and built mode. The built version is what goes live, and it still has problems to fix: the page's theme script and the map backgrounds are blocked.
+- **Alerts.** The bell in the top bar tells each person what happened in the cases they are on the team of: files that are ready to review or could not be read, an analysis or a report made by a teammate, being added to a team or taken off it, a closed case. Administrators also hear of people who ask for an account. Nobody hears of a case they are not on. Each kind can be switched off under Settings.
+- **Old addresses removed.** The backend's first generation of analysis addresses is gone, with the files behind it. No screen used them, and they knew nothing of cases and teams.
+- **The built version works.** The light and dark theme and the streets on the maps were blocked there. The server also sends the right messages for missing pages and always hands out the newest version after an update.
+- **Every screen checked** in the development and the built version. The built version was also checked in medium and phone-sized windows, and as investigator and analyst. No errors, nothing cut off, and analysts see no buttons they may not use.
+- **Faults found on that walk and fixed:**
+  - The Hypotheses, Contradictions and Gaps tabs were empty in real cases, although the analysis had found something.
+  - A second analysis left hypotheses with their old score, marked "Stale" for good. Evidence impact and the Copilot counted every finding twice.
+  - Two conflicts of the same person had the same title. Titles now name the places and the time.
+  - The overview showed the oldest events as "latest".
+  - Going from one case straight to another could leave the first case on the screen.
+  - The map opened in the wrong place and showed only some of its pins.
+  - Real cases carried the banner "made-up data". It is now only on the demo cases.
+  - Settings had switches that did nothing. They are gone.
+  - The case list and evidence impact were slow in large cases.
+  - Internal codes and numbers were shown in many places. They are now plain words.
+- **Done early:** the separate Investigations section, an older copy of Cases that was never connected, is removed.
+
+**Result:** 692 automated tests pass. Analysing a case with 9,000 records again takes about 3 seconds instead of 6.
+
+**Known limits:** a case cannot be closed or reopened from the screens yet. The audit trail records who did what, but it is not protected against somebody who can change the database itself.
 
 ### Step 9: Full test
 
 - Move the automated tests to the new login and a temporary database, and repair the tests that are themselves broken.
 - Run everything, then walk through the whole workflow in a real browser with two investigators.
+- Repair or remove the old check scripts (`scripts/verify.py` and the live checks). They still ask for addresses that no longer exist.
 
 ### Step 10: Documentation
 
 - Rewrite the README and setup files, remove old demo passwords, and update the blueprint report.
+- Bring `docs/` up to date. It still describes the removed addresses.
+- Take the two old database files with made-up data (`backend/nexus_dev.db`, `backend/tests/nexus_test.db`) out of the repository.
 
 ### Step 11: Go live
 
@@ -176,6 +196,7 @@ Built for a public website from the start:
 - Install Tesseract with its language files on the server.
 - Leave demo users and demo cases out, and create your real administrator.
 - **Decide about the licence of PyMuPDF**, the part that makes the PDFs and reads scanned PDF pages. It is free under the AGPL, which can oblige you to give NEXUS's source code to its users. Otherwise buy its commercial licence, or replace it.
+- **Decide about the maps.** The streets come from OpenStreetMap, which sees which area somebody looks at, but never the case, the names or the pins. For real cases, use a map server of your own or show the pins without streets (`MAP_TILE_URL`).
 - Check security once more on the live address before any real case goes in.
 
 **You will need:** an account with a hosting provider (this costs money each month) and a domain name.

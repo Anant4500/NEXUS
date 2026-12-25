@@ -479,6 +479,12 @@ export function InvestigationHypothesesPanel({ caseId, reloadKey, analyzed, insu
 }
 
 // ============================================ 4. evidence impact panel
+/** "Ramesh Kumar (person)" instead of a number nobody can look up. */
+function evidenceName(e) {
+  return e.description?.split(' — extracted from ')[0].replace(/ —(\w+)— /g, (_, link) => ` ${link.toLowerCase().replace(/_/g, ' ')} `)
+    .replace(/ \(from [^)]*\).*$/, '') || `Evidence ${e.evidence_id}`;
+}
+
 export function EvidenceImpactBody({ loading, data, error, onRetry, analyzed, insufficient, simulation, onSimulate, simBusy }) {
   const empty = (
     <EmptyState icon={ListChecks}
@@ -511,7 +517,7 @@ export function EvidenceImpactBody({ loading, data, error, onRetry, analyzed, in
               <li key={e.evidence_id} className="px-4 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[12.5px] font-medium text-navy-800">Evidence #{e.evidence_id}</span>
+                    <span className="text-[12.5px] font-medium text-navy-800">{evidenceName(e)}</span>
                     <Badge variant={e.impact_band === 'HIGH' ? 'success' : e.impact_band === 'MEDIUM' ? 'warning' : 'neutral'}>
                       {e.impact_band}
                     </Badge>
@@ -527,7 +533,9 @@ export function EvidenceImpactBody({ loading, data, error, onRetry, analyzed, in
                     </EditOnly>
                   </div>
                 </div>
-                <p className="mt-1 text-[11.5px] text-navy-500">{e.impact_role}</p>
+                <p className="mt-1 text-[11.5px] text-navy-500">
+                  {e.impact_role}{e.document && <> From {e.document}.</>}
+                </p>
               </li>
             ))}
           </ul>
@@ -536,29 +544,28 @@ export function EvidenceImpactBody({ loading, data, error, onRetry, analyzed, in
       {simulation && (
         <div className="space-y-2 border-t border-line-soft bg-slate-50/60 px-4 py-3">
           <p className="text-[12.5px] font-medium text-navy-800">
-            What-if: evidence #{simulation.evidence_id} removed
+            Without: {evidenceName(data?.evidence_impacts.find((e) => e.evidence_id === simulation.evidence_id) || simulation)}
           </p>
           <p className="rounded-md bg-amber-50 px-3 py-1.5 text-[11.5px] text-amber-700">
             Simulation only — stored evidence is not modified.
           </p>
           <div className="grid gap-2 text-[11.5px] text-navy-600 sm:grid-cols-2">
             <div className="rounded-md bg-white px-3 py-2">
-              <p className="font-medium text-navy-800">Graph diff</p>
-              <p>Components: {simulation.diff.components_before} → {simulation.diff.components_after}</p>
-              <p>Largest component: {simulation.diff.largest_component_before} → {simulation.diff.largest_component_after}</p>
-              <p>Edges removed: {simulation.edges_removed.length}</p>
-              <p>Newly isolated entities: {simulation.newly_isolated_entities.length
+              <p className="font-medium text-navy-800">The network</p>
+              <p>Links lost: {simulation.edges_removed.length}</p>
+              <p>Separate groups: {simulation.diff.components_before} → {simulation.diff.components_after}</p>
+              <p>Largest group: {simulation.diff.largest_component_before} → {simulation.diff.largest_component_after}</p>
+              <p>Without any link: {simulation.newly_isolated_entities.length
                 ? simulation.newly_isolated_entities.map((n) => n.name || n.node).join(', ')
                 : 'none'}</p>
             </div>
             <div className="rounded-md bg-white px-3 py-2">
-              <p className="font-medium text-navy-800">Signal</p>
-              <p>Degree changes: {simulation.diff.degree_changes.length}</p>
-              <p>Betweenness changes: {simulation.diff.betweenness_changes.length}</p>
-              <p>Newly disconnected pairs: {simulation.diff.newly_disconnected_pairs.length}</p>
-              <p>Affected findings: {simulation.affected_findings.length
-                ? simulation.affected_findings.map((id) => `#${id}`).join(', ')
-                : 'none'}</p>
+              <p className="font-medium text-navy-800">Results that rest on it</p>
+              {simulation.affected_finding_titles?.length ? (
+                <ul className="list-disc pl-4">
+                  {simulation.affected_finding_titles.map((t, i) => <li key={i}>{t}</li>)}
+                </ul>
+              ) : <p>None</p>}
             </div>
           </div>
         </div>
@@ -708,7 +715,7 @@ export function GeospatialBody({ loading, data, error, onRetry, analyzed, insuff
   const empty = (
     <EmptyState icon={MapPin}
       title={insufficient ? 'Insufficient confirmed data'
-        : data && data.location_data_insufficient ? 'LOCATION_DATA_INSUFFICIENT'
+        : data && data.location_data_insufficient ? 'No places with coordinates'
         : analyzed ? 'No geospatial patterns detected'
         : 'Not analyzed yet'}
       description={insufficient
@@ -751,7 +758,7 @@ export function GeospatialBody({ loading, data, error, onRetry, analyzed, insuff
           </ul>
           <div className="min-h-[280px]">
             {MapComp ? (
-              <MapComp locations={mapLocations} movementLegs={[]} className="h-[360px]" />
+              <MapComp locations={mapLocations} className="h-[360px]" />
             ) : (
               <div className="flex h-full items-center justify-center rounded-md border border-line-soft bg-slate-50 text-[12px] text-navy-400">
                 Map unavailable — observations listed on the left.

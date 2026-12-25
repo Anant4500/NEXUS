@@ -39,18 +39,17 @@ from sqlalchemy.orm import Session
 import networkx as nx
 
 from ..core.errors import ApiError
-from ..models import (AuditLog, Case, CaseAnalysisRun, CaseProcessingJob,
-                      Document, Entity, EntityCandidate,
-                      EntityMatchSuggestion, Evidence, EvidenceClaim,
-                      GraphFinding, Hypothesis, InvestigationHypothesis,
-                      Location, Relationship, RelationshipCandidate,
-                      TimelineEvent, User)
+from ..models import (AuditLog, Case, CaseAnalysisRun, Document, Entity,
+                      EntityCandidate, EntityMatchSuggestion, Evidence,
+                      EvidenceClaim, Location, Relationship,
+                      RelationshipCandidate, TimelineEvent, User)
 from ..security.rbac import CurrentUser
 from ..services import case_processing
 from ..services import case_state_machine as sm
 from ..services import document_service
 from ..services.auth_service import record_audit
 from ..repositories import document_repository as repo
+from ..repositories.case_repository import counts as case_counts
 from ..services.graph_intelligence.graph_builder import (build_case_graph,
                                                          compute_graph_version)
 from ..services.graph_intelligence.cluster_analysis import analyze_clusters
@@ -297,6 +296,7 @@ def summary(db: Session, case: Case) -> dict:
     version = st["graph_version"]
     findings = _stage4_findings(db, case_id)
     current = [f for f in findings if f.graph_version == version]
+    counted = case_counts(db, [case_id])[case_id]
     return {
         "case_id": case_id,
         "case_number": case.case_number,
@@ -322,14 +322,8 @@ def summary(db: Session, case: Case) -> dict:
             "locations": _count(Location, Location.case_id == case_id),
             "findings_current": len(current),
             "findings_stale": len(findings) - len(current),
-            "contradictions": sum(
-                1 for f in current if f.finding_type == "CONTRADICTION"),
-            "hypotheses": _count(InvestigationHypothesis,
-                                 InvestigationHypothesis.case_id == case_id,
-                                 InvestigationHypothesis.status == "ACTIVE"),
-            "legacy_hypotheses": _count(Hypothesis,
-                                        Hypothesis.case_id == case_id,
-                                        Hypothesis.status == "OPEN"),
+            "contradictions": counted["contradictions"],
+            "hypotheses": counted["hypotheses"],
             "claims": _count(EvidenceClaim, EvidenceClaim.case_id == case_id),
         },
         "analysis": {
@@ -833,8 +827,10 @@ def run_full_analysis(db: Session, case: Case, current: User,
                                 input_versions, analysis_id)
     case.last_analysis_at = completed
     record_audit(db, current, audit_action, "case", str(case.id),
-                 metadata={"analysis_id": analysis_id,
+                 metadata={"case_id": case.id, "analysis_id": analysis_id,
                            "run_version": run_row.version,
+                           "patterns": sum(f.finding_type == "SUSPICIOUS_PATTERN" for f in current_findings),
+                           "contradictions": sum(f.finding_type == "CONTRADICTION" for f in current_findings),
                            "status": status,
                            "graph_version": version, "nodes": nodes,
                            "edges": edges, "findings": len(findings),

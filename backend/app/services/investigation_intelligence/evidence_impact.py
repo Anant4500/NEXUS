@@ -35,59 +35,65 @@ returned. **Nothing is ever written or deleted in the database.**
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 import networkx as nx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from ...models import GraphFinding, InvestigationHypothesis
-from ..graph_intelligence.graph_builder import build_case_graph
-from .data import Stage4Data
+from ...models import Document, Evidence, GraphFinding, InvestigationHypothesis
+from ..graph_intelligence.graph_builder import build_case_graph, compute_graph_version
+from .data import Stage4Data, compute_stage4_version
+
+
+class _Links:
+    """What hangs on each piece of evidence, worked out once for all of it."""
+
+    def __init__(self, d: Stage4Data, db: Session | None = None):
+        self.relationships, self.entities, self.events = defaultdict(set), defaultdict(set), defaultdict(set)
+        self.findings, self.hypotheses = defaultdict(set), defaultdict(set)
+        for r in d.relationships:
+            if r.candidate_id is not None:
+                for i in d.evidence_index.get(f"relationship:{r.id}", []):
+                    self.relationships[i].add(r.id)
+        owner = {f"candidate:{c}": entity for entity, found in d.accepted_candidates.items() for c in found}
+        for v in d.evidence:
+            if v.evidence_type != "extracted_relationship" and v.source_reference in owner:
+                self.entities[v.id].add(owner[v.source_reference])
+        for e in d.events:
+            if e.evidence_id:
+                self.events[e.evidence_id].add(e.id)
+        if db is not None:
+            # results of the present data only: every analysis keeps the ones before it
+            now = (compute_stage4_version(d), compute_graph_version(d.entities, d.relationships))
+            for i, cited in db.execute(select(GraphFinding.id, GraphFinding.supporting_evidence_ids).where(
+                    GraphFinding.case_id == d.case_id, GraphFinding.graph_version.in_(now),
+                    GraphFinding.status != "DISMISSED")):
+                for v in cited or []:
+                    self.findings[v].add(i)
+            h = InvestigationHypothesis
+            for i, *cited in db.execute(select(h.id, h.supporting_evidence_ids, h.contradicting_evidence_ids).where(
+                    h.case_id == d.case_id, h.status != "DISMISSED",
+                    or_(h.hypothesis_type == "INVESTIGATOR", h.graph_version.in_(now)))):
+                for v in [*(cited[0] or []), *(cited[1] or [])]:
+                    self.hypotheses[v].add(i)
 
 
 def _linked_relationships(d: Stage4Data, evidence_id: int) -> list[int]:
     """Relationships whose candidate provenance points at this evidence."""
-    out = []
-    for r in d.relationships:
-        if r.candidate_id is None:
-            continue
-        refs = d.evidence_index.get(f"relationship:{r.id}")
-        if refs and evidence_id in refs:
-            out.append(r.id)
-    return sorted(out)
+    return sorted(_Links(d).relationships[evidence_id])
 
 
 def _linked_entities(d: Stage4Data, evidence_id: int) -> list[int]:
-    ev = next((v for v in d.evidence if v.id == evidence_id), None)
-    if ev is None:
-        return []
-    ids = set()
-    for ent_id, cand_ids in d.accepted_candidates.items():
-        for cid in cand_ids:
-            if ev.evidence_type != "extracted_relationship" and \
-                    ev.source_reference == f"candidate:{cid}":
-                ids.add(ent_id)
-    return sorted(ids)
+    return sorted(_Links(d).entities[evidence_id])
 
 
 def _linked_events(d: Stage4Data, evidence_id: int) -> list[int]:
-    return sorted(e.id for e in d.events if e.evidence_id == evidence_id)
+    return sorted(_Links(d).events[evidence_id])
 
 
-def _cited_by(db: Session, case_id: int, evidence_id: int) -> dict:
-    findings = db.execute(
-        select(GraphFinding).where(GraphFinding.case_id == case_id)
-    ).scalars().all()
-    fids = sorted(f.id for f in findings
-                  if evidence_id in (f.supporting_evidence_ids or []))
-    hyps = db.execute(
-        select(InvestigationHypothesis).where(
-            InvestigationHypothesis.case_id == case_id,
-            InvestigationHypothesis.status.in_(["ACTIVE", "REVIEWED"]))
-    ).scalars().all()
-    hids = sorted(h.id for h in hyps
-                  if evidence_id in (h.supporting_evidence_ids or [])
-                  or evidence_id in (h.contradicting_evidence_ids or []))
-    return {"findings": fids, "hypotheses": hids}
+def _many(n: int, one: str, more: str = "") -> str:
+    return f"{n} {one if n == 1 else more or one + 's'}"
 
 
 def _clamp01(x: float) -> float:
@@ -95,11 +101,10 @@ def _clamp01(x: float) -> float:
 
 
 def evidence_impact_payload(d: Stage4Data, db: Session,
-                            evidence_id: int) -> dict:
-    ents = _linked_entities(d, evidence_id)
-    rels = _linked_relationships(d, evidence_id)
-    evts = _linked_events(d, evidence_id)
-    cited = _cited_by(db, d.case_id, evidence_id)
+                            evidence_id: int, links: _Links | None = None) -> dict:
+    links = links or _Links(d, db)
+    ents, rels, evts = (sorted(x[evidence_id]) for x in (links.entities, links.relationships, links.events))
+    cited = {"findings": sorted(links.findings[evidence_id]), "hypotheses": sorted(links.hypotheses[evidence_id])}
 
     graph_weight = _clamp01(0.5 * min(1.0, len(rels) / 3)
                             + 0.3 * min(1.0, len(ents) / 3)
@@ -113,20 +118,20 @@ def evidence_impact_payload(d: Stage4Data, db: Session,
             else "MEDIUM" if impact >= 0.34 else "LOW")
     if not ents and not rels and not evts and not cited["findings"] \
             and not cited["hypotheses"]:
-        role_label = "standalone record (no direct analytical linkage)"
+        role_label = "Nothing else in the case depends on it."
     else:
         parts = []
         if rels:
-            parts.append(f"{len(rels)} confirmed relationship(s)")
+            parts.append(_many(len(rels), "link"))
         if ents:
-            parts.append(f"{len(ents)} confirmed entity(ies)")
+            parts.append(_many(len(ents), "item"))
         if evts:
-            parts.append(f"{len(evts)} timeline event(s)")
+            parts.append(_many(len(evts), "event"))
         if cited["findings"]:
-            parts.append(f"cited by {len(cited['findings'])} finding(s)")
+            parts.append(_many(len(cited["findings"]), "finding"))
         if cited["hypotheses"]:
-            parts.append(f"cited by {len(cited['hypotheses'])} hypothesis(es)")
-        role_label = "structural support via " + ", ".join(parts)
+            parts.append(_many(len(cited["hypotheses"]), "hypothesis", "hypotheses"))
+        role_label = "Supports " + ", ".join(parts) + "."
 
     name_of = {e.id: e.canonical_name for e in d.entities}
     return {
@@ -157,7 +162,12 @@ def evidence_impact_payload(d: Stage4Data, db: Session,
 
 
 def summary_payload(d: Stage4Data, db: Session) -> dict:
-    rows = [evidence_impact_payload(d, db, v.id) for v in d.evidence]
+    links = _Links(d, db)
+    said = {i: (text, name) for i, text, name in db.execute(
+        select(Evidence.id, Evidence.description, Document.filename)
+        .join(Document, Document.id == Evidence.document_id, isouter=True).where(Evidence.case_id == d.case_id))}
+    rows = [{**evidence_impact_payload(d, db, v.id, links),
+             "description": said[v.id][0], "document": said[v.id][1]} for v in d.evidence]
     rows.sort(key=lambda r: (-r["impact_score"], r["evidence_id"]))
     high = sum(1 for r in rows if r["impact_score"] >= 0.67)
     med = sum(1 for r in rows if 0.34 <= r["impact_score"] < 0.67)
@@ -265,8 +275,9 @@ def simulate_removal(db: Session, d: Stage4Data, evidence_id: int) -> dict:
                 if g1.degree(n) == 0 and g0.degree(n) > 0]
 
     name_of = {n: info.display_name for n, info in graph.nodes.items()}
-    affected_findings = (_cited_by(db, d.case_id, evidence_id)["findings"]
-                         if db is not None else [])
+    affected_findings = sorted(_Links(d, db).findings[evidence_id])
+    titles = dict(db.execute(select(GraphFinding.id, GraphFinding.title).where(
+        GraphFinding.id.in_(affected_findings))).all()) if affected_findings else {}
 
     return {
         "evidence_id": evidence_id,
@@ -288,6 +299,7 @@ def simulate_removal(db: Session, d: Stage4Data, evidence_id: int) -> dict:
             "newly_disconnected_pairs": disconnected_pairs[:25],
         },
         "affected_findings": affected_findings,
+        "affected_finding_titles": [titles[i] for i in affected_findings],
         "analysis_method": ("evidence-simulation v1 (in-memory confirmed-"
                             "graph copy; documented sole-provenance edge "
                             "rule; degrees, betweenness and components "

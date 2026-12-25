@@ -1,9 +1,9 @@
 """Case API: list, create, detail, and the case-scoped read endpoints the
 front end renders its workspace from.
 
-Write scope for this stage: create a case and create a simulation record.
-Everything analytical (extraction, resolution, scoring, simulation runs)
-belongs to later stages and is deliberately not faked here.
+Hypotheses, contradictions and gaps here are the ones written down for the
+demonstration cases. What the analysis finds is under
+``/cases/{id}/investigation``.
 """
 
 from __future__ import annotations
@@ -14,14 +14,13 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from ...core.errors import not_found
 from ...repositories import case_repository as repo
 from ...models import User
 from ...schemas.v1 import (CaseCreate, CaseDetail, CaseListItem,
                            ContradictionOut, DocumentOut, EntityOut,
                            EntityProfileOut, EvidenceOut, GapOut,
                            HypothesisOut, LocationOut, RelationshipOut,
-                           SimulationCreate, SimulationOut, SnapshotCreateIn,
+                           SnapshotCreateIn,
                            SnapshotListOut, SnapshotOut, TimelineEventOut)
 from ...security.rbac import CurrentUser, get_current_user, require_roles
 from ...services import case_access, case_service
@@ -304,27 +303,3 @@ def case_gaps(case_id: int, limit: int | None = LIMIT_QUERY,
     items = [GapOut.model_validate(g) for g in repo.gaps(db, case)]
     return apply_pagination(items, limit, offset, response)
 
-
-# ------------------------------------------------------------ simulations
-
-@router.get("/{case_id}/simulations", response_model=list[SimulationOut])
-def case_simulations(case_id: int, limit: int | None = LIMIT_QUERY,
-                     offset: int | None = OFFSET_QUERY, response: Response = None,
-                     db: Session = Depends(get_db_checked),
-                     current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
-    items = [SimulationOut.model_validate(s) for s in repo.simulations(db, case)]
-    return apply_pagination(items, limit, offset, response)
-
-
-@router.post("/{case_id}/simulations", response_model=SimulationOut, status_code=201,
-             summary="Register a simulation run (INVESTIGATOR+)")
-def create_simulation(case_id: int, body: SimulationCreate,
-                      db: Session = Depends(get_db_checked),
-                      current: CurrentUser = Depends(require_roles("INVESTIGATOR"))) -> SimulationOut:
-    case = _require_case(db, case_id, current)
-    sim = repo.create_simulation(db, case, name=body.name, description=body.description,
-                                 user=current.user)
-    record_audit(db, current, "CREATE_SIMULATION", "simulation", str(sim.id),
-                 {"case_id": case_id, "name": sim.name})
-    return SimulationOut.model_validate(sim)

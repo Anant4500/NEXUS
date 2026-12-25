@@ -26,7 +26,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
-import { formatEvidenceTime } from '@/lib/utils';
+import { formatEvidenceTime, words } from '@/lib/utils';
 import { EntityChip } from '@/components/cases/EntityChip';
 
 const ENTITY_TYPE_LABEL = {
@@ -41,10 +41,10 @@ const ENTITY_TYPE_LABEL = {
 };
 
 const STATE_LABEL = {
-  'not-analyzed': 'Intelligence not run yet',
-  'up-to-date': 'Intelligence up to date',
-  stale: 'Intelligence stale — data changed',
-  insufficient: 'Not enough confirmed data to analyze',
+  'not-analyzed': 'Not analysed yet',
+  'up-to-date': 'Analysis up to date',
+  stale: 'Analysis out of date',
+  insufficient: 'Too few accepted items to analyse',
 };
 
 /**
@@ -83,7 +83,7 @@ export function CaseOverviewPage() {
   };
 
   const recentEvents = useMemo(
-    () => (c.latest_events || []).slice(0, 6).reverse(),
+    () => (c.latest_events || []).slice(0, 6),
     [c]
   );
 
@@ -110,7 +110,7 @@ export function CaseOverviewPage() {
       {
         label: 'Review',
         state: pending == null ? 'todo' : pending === 0 ? (docs > 0 ? 'done' : 'todo') : 'warn',
-        detail: pending == null ? '—' : pending === 0 ? 'queue empty' : `${pending} candidate(s) pending`,
+        detail: pending == null ? '—' : pending === 0 ? 'queue empty' : `${pending} ${pending === 1 ? 'item' : 'items'} waiting`,
       },
       {
         label: 'Graph',
@@ -118,7 +118,7 @@ export function CaseOverviewPage() {
         detail: `${counts.entities ?? 0} entities · ${counts.relationships ?? 0} relationships`,
       },
       {
-        label: 'Intelligence',
+        label: 'Analysis',
         state: state === 'up-to-date' ? 'done'
           : state === 'stale' ? 'warn'
           : state === 'insufficient' ? 'warn'
@@ -129,10 +129,10 @@ export function CaseOverviewPage() {
     let next;
     if (docs === 0) next = { label: 'Upload your first document', to: `/cases/${c.id}/documents`, run: false };
     else if (!processed) next = { label: 'Wait for processing to finish', to: `/cases/${c.id}/documents`, run: false };
-    else if (pending > 0) next = { label: `Review ${pending} candidate(s)`, to: `/cases/${c.id}/review`, run: false };
-    else if (state === 'insufficient') next = { label: 'Confirm more candidates to enable analysis', to: `/cases/${c.id}/review`, run: false };
-    else if (state === 'stale') next = { label: 'Re-run intelligence', to: null, run: true };
-    else if (state === 'not-analyzed') next = { label: 'Run intelligence', to: null, run: true };
+    else if (pending > 0) next = { label: `Review ${pending} ${pending === 1 ? 'item' : 'items'}`, to: `/cases/${c.id}/review`, run: false };
+    else if (state === 'insufficient') next = { label: 'Accept more items, so that there is something to analyse', to: `/cases/${c.id}/review`, run: false };
+    else if (state === 'stale') next = { label: 'Run the analysis again', to: null, run: true };
+    else if (state === 'not-analyzed') next = { label: 'Run the analysis', to: null, run: true };
     else next = { label: 'Explore the findings', to: `/cases/${c.id}/investigation`, run: false };
     return { steps, next };
   }, [counts, status, c.id]);
@@ -164,7 +164,7 @@ export function CaseOverviewPage() {
         {(status?.state === 'stale' || status?.state === 'not-analyzed') && counts.entities > 0 && (
           <EditOnly>
             <Button size="sm" icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence} className="ml-auto">
-              {status?.state === 'stale' ? 'Re-run intelligence' : 'Run intelligence'}
+              Run analysis
             </Button>
           </EditOnly>
         )}
@@ -252,7 +252,7 @@ export function CaseOverviewPage() {
                   <div className="min-w-0">
                     <p className="truncate text-[12.5px] text-navy-800">{ev.description}</p>
                     <p className="text-[11px] text-navy-400">
-                      <span className="figure">{ev.event_type}</span> · {formatEvidenceTime(ev.timestamp)}
+                      <span className="figure">{words(ev.event_type)}</span> · {formatEvidenceTime(ev.timestamp)}
                     </p>
                   </div>
                 </li>

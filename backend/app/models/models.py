@@ -49,6 +49,10 @@ class User(Base):
     approved_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # The bell: the last audit line this person has seen, and the kinds of
+    # alerts they switched off (see services/alerts.py).
+    alerts_seen_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    alerts_off: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     @property
     def status(self) -> str:

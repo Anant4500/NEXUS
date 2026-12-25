@@ -109,8 +109,7 @@ def case_close(case_id: int,
     if case.workflow_state == sm.CLOSED:
         return svc.lifecycle(db, case)
     sm.transition(db, case, sm.CLOSED)
-    record_audit(db, current, "CASE_CLOSED", "case", str(case.id),
-                 {})
+    record_audit(db, current, "CASE_CLOSED", "case", str(case.id), {"case_id": case.id})
     return svc.lifecycle(db, case)
 
 

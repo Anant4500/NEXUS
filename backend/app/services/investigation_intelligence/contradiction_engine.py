@@ -82,6 +82,12 @@ def _location_with_coords(d: Stage4Data, location_id: int | None):
     return loc
 
 
+def when(t) -> str:
+    """The same person can be in conflict more than once; the time tells the
+    conflicts apart."""
+    return f"{t.day} {t:%b %Y, %H:%M}"
+
+
 def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dict]:
     out: list[ContradictionResult] = []
     insufficient = {"pairs_skipped_no_coords": 0, "pairs_skipped_no_time": 0}
@@ -122,7 +128,8 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
                     # R2 — identical timestamps at different places
                     out.append(ContradictionResult(
                         contradiction_type="LOCATION_CONTRADICTION",
-                        title=f"Overlapping location records: {name}",
+                        title=(f"Overlapping location records: {name} — "
+                               f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
                         summary=(f"Confirmed records place {name} at "
                                  f"{la.name} and {lb.name} at the same "
                                  f"recorded time."),
@@ -150,7 +157,8 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
                     margin = delta_min / travel_min if travel_min > 0 else 0.0
                     out.append(ContradictionResult(
                         contradiction_type="TIMELINE_CONTRADICTION",
-                        title=f"Potential timeline contradiction: {name}",
+                        title=(f"Potential timeline contradiction: {name} — "
+                               f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
                         summary=(f"Confirmed records place {name} at "
                                  f"{la.name} and {lb.name} "
                                  f"{delta_min:.0f} min apart — shorter than "

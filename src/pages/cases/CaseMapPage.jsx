@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, WifiOff, X } from 'lucide-react';
+import { MapPin, X } from 'lucide-react';
+import { FitPoints } from '@/components/map/FitPoints';
+import { StreetTiles } from '@/components/map/StreetTiles';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { PageLoader } from '@/components/ui/LoadingState';
@@ -12,20 +14,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { formatEvidenceTime } from '@/lib/utils';
-
-function FitPoints({ points }) {
-  const map = useMap();
-  useEffect(() => {
-    if (!points.length) return undefined;
-    if (points.length === 1) {
-      map.setView(points[0], 13);
-    } else {
-      map.fitBounds(L.latLngBounds(points), { padding: [42, 42] });
-    }
-  }, [points, map]);
-  return null;
-}
+import { formatEvidenceTime, words } from '@/lib/utils';
 
 function locationIcon() {
   return L.divIcon({
@@ -66,7 +55,6 @@ export function CaseMapPage() {
     () => caseService.listEntities(c.id),
     [c.id]
   );
-  const [tileError, setTileError] = useState(false);
 
   const entityName = useMemo(
     () => (entityFilter
@@ -134,11 +122,7 @@ export function CaseMapPage() {
         {plotted.length ? (
           <div className="relative h-[520px]">
             <MapContainer center={points[0]} zoom={13} className="h-full w-full">
-              <TileLayer
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                eventHandlers={{ tileerror: () => setTileError(true) }}
-              />
+              <StreetTiles />
               <FitPoints points={points} />
               {plotted.map((l) => {
                 const related = eventsFor(l.id);
@@ -159,26 +143,19 @@ export function CaseMapPage() {
                           <div className="space-y-0.5">
                             {related.slice(0, 3).map((ev) => (
                               <p key={ev.id} className="text-[11px] opacity-80">
-                                {formatEvidenceTime(ev.timestamp)} · {ev.event_type}
+                                {formatEvidenceTime(ev.timestamp)} · {words(ev.event_type)}
                               </p>
                             ))}
                             {related.length > 3 && <p className="text-[10.5px] opacity-60">+{related.length - 3} more events</p>}
                           </div>
                         )}
                         {l.metadata?.address && <p className="text-[11.5px] opacity-70">{l.metadata.address}</p>}
-                        {c.is_synthetic && <p className="text-[11px] opacity-60">Synthetic demonstration data</p>}
                       </div>
                     </Popup>
                   </Marker>
                 );
               })}
             </MapContainer>
-            {tileError && (
-              <div className="absolute left-3 top-3 z-[1000] flex items-center gap-2 rounded-md border border-line bg-surface/95 px-3 py-2 text-[12px] text-navy-600 shadow-sm">
-                <WifiOff className="h-3.5 w-3.5" aria-hidden />
-                Street tiles unavailable offline — pins remain accurate.
-              </div>
-            )}
           </div>
         ) : (
           <EmptyState

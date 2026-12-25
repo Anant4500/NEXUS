@@ -82,3 +82,8 @@ export function formatFileSize(bytes) {
   if (kb < 1024) return `${kb >= 100 ? Math.round(kb) : kb.toFixed(1)} KB`;
   return `${(kb / 1024).toFixed(1)} MB`;
 }
+
+/** "TRANSFERRED_TO" -> "transferred to" */
+export function words(code) {
+  return String(code ?? '').replace(/_/g, ' ').toLowerCase();
+}

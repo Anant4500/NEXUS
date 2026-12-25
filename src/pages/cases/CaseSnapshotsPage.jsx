@@ -12,7 +12,7 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService, V1Error } from '@/services/v1';
 import { FreshnessBadge } from '@/components/cases/FreshnessBadge';
 import { useCaseFile } from './CaseLayout';
-import { cn, formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime, words } from '@/lib/utils';
 
 const SECTIONS = [
   { key: 'entities', label: 'Entities' },
@@ -25,10 +25,10 @@ const SECTIONS = [
 
 function rowLabel(section, row) {
   if (section === 'entities') return `#${row.id} ${row.canonical_name} (${row.entity_type})`;
-  if (section === 'relationships') return `#${row.id} ${row.source_name} —${row.relationship_type}→ ${row.target_name}`;
+  if (section === 'relationships') return `${row.source_name} ${words(row.relationship_type)} ${row.target_name}`;
   if (section === 'evidence') return `#${row.id} ${row.evidence_type}${row.description ? ` — ${row.description}` : ''}`;
   if (section === 'locations') return `#${row.id} ${row.name}`;
-  if (section === 'findings') return `#${row.id} [${row.finding_type}] ${row.title}`;
+  if (section === 'findings') return `${row.title} (${words(row.finding_type)})`;
   if (section === 'hypotheses') return `#${row.id} [${row.hypothesis_type}] ${row.title}`;
   return `#${row.id}`;
 }

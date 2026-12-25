@@ -34,7 +34,7 @@ export function CaseImpactPage() {
             <FreshnessBadge analysis={status} />
           </div>
           <p className="text-[12px] text-navy-400">
-            Per-evidence analytical linkage and what-if impact over the confirmed case data.
+            How much rests on each piece of evidence, and what would remain of the case without it.
           </p>
         </div>
       </div>

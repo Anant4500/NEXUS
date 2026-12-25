@@ -63,7 +63,6 @@ const { CaseGraphPage } = await load('/src/pages/cases/CaseGraphPage.jsx');
 const { CaseEvidencePage } = await load('/src/pages/cases/CaseEvidencePage.jsx');
 const { CaseTimelinePage } = await load('/src/pages/cases/CaseTimelinePage.jsx');
 const { CaseHypothesesPage, CaseContradictionsPage, CaseGapsPage } = await load('/src/pages/cases/CaseRecordPages.jsx');
-const { CaseSimulationPage } = await load('/src/pages/cases/CaseSimulationPage.jsx');
 const { CopilotPage } = await load('/src/pages/cases/CopilotPage.jsx');
 const { LoginPage } = await load('/src/pages/LoginPage.jsx');
 const { DashboardPage } = await load('/src/pages/DashboardPage.jsx');
@@ -80,6 +79,10 @@ const {
   InvestigationGapsPanel, GapsBody, PatternsBody,
 } = await load('/src/components/cases/InvestigationPanels.jsx');
 const { ReportsBody } = await load('/src/components/cases/ReportsPanel.jsx');
+const { NotedRecords } = await load('/src/pages/cases/CaseRecordPages.jsx');
+const { AlertsList } = await load('/src/components/layout/AlertsBell.jsx');
+const { AlertSettings } = await load('/src/components/account/AlertSettings.jsx');
+const { SyntheticBanner } = await load('/src/components/layout/SyntheticBanner.jsx');
 const { GraphFindingsPanel, FindingsBody } = await load('/src/components/cases/GraphFindingsPanel.jsx');
 const { PathExplorer, PathResult } = await load('/src/components/cases/PathExplorer.jsx');
 const { BridgePanel, BridgeList, ClusterPanel, ClusterList, CrossCasePanel, CrossCaseList } = await load('/src/components/cases/GraphIntelPanels.jsx');
@@ -289,7 +292,6 @@ const cases = [
   ['CaseHypothesesPage (loading branch)', h(wrap, h(CaseFileContext.Provider, { value: { caseFile: SAMPLE_CASE, caseId: '1', reload: () => {} } }, h(CaseHypothesesPage)))],
   ['CaseContradictionsPage (loading branch)', h(wrap, h(CaseFileContext.Provider, { value: { caseFile: SAMPLE_CASE, caseId: '1', reload: () => {} } }, h(CaseContradictionsPage)))],
   ['CaseGapsPage (loading branch)', h(wrap, h(CaseFileContext.Provider, { value: { caseFile: SAMPLE_CASE, caseId: '1', reload: () => {} } }, h(CaseGapsPage)))],
-  ['CaseSimulationPage (loading branch)', h(wrap, h(CaseFileContext.Provider, { value: { caseFile: SAMPLE_CASE, caseId: '1', reload: () => {} } }, h(CaseSimulationPage)))],
   ['CopilotPage (loading branch)', h(wrap, h(CopilotPage))],
   // stage 3: graph intelligence
   ['GraphFindingsPanel (loading branch)', h(wrap, h(GraphFindingsPanel, { caseId: 1, onHighlight: noop }))],
@@ -324,6 +326,11 @@ const cases = [
   ['Geospatial (insufficient location data)', h(wrap, h(GeospatialBody, { loading: false, data: SAMPLE_GEO_INSUFFICIENT, error: null, onRetry: noop, analyzed: true, insufficient: false }))],
   ['Investigation gaps (render)', h(wrap, h(GapsBody, { loading: false, data: { current_findings: [SAMPLE_GAP_FINDING], stale_findings: [] }, error: null, onRetry: noop, analyzed: true, insufficient: false, onHighlight: noop, onToast: noop, onChanged: noop }))],
   ['Suspicious patterns (render)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [{ ...SAMPLE_GAP_FINDING, finding_type: 'SUSPICIOUS_PATTERN', details: { pattern_type: 'MONEY_CIRCLE', severity: 'HIGH' } }] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],
+  ['Alerts (list)', h(wrap, h(AlertsList, { fresh: new Set([7]), data: { unread: 1, off: [], items: [{ id: 7, kind: 'files', title: '3 files are ready to review', detail: 'From Asha Kulkarni. 21 items found.', link: '/cases/1/review', case_number: 'CASE-2026-022', case_title: 'Swargate', at: '2026-12-25T10:00:00Z', unread: true }, { id: 5, kind: 'team', title: 'Asha Kulkarni took you off the team', detail: '', link: null, case_number: 'CASE-2026-023', case_title: null, at: '2026-12-24T10:00:00Z', unread: false }] } }))],
+  ['Alerts (nothing new)', h(wrap, h(AlertsList, { data: { unread: 0, off: [], items: [] } }))],
+  ['Alert settings (loading branch)', h(wrap, h(AlertSettings))],
+  ['Noted records', h(wrap, h(NotedRecords, { records: [{ id: 1, title: 'Alibi conflicts', description: 'Two records', severity: 'HIGH' }] }))],
+  ['Demonstration banner', h(wrap, h(SyntheticBanner))],
   ['Reports (list)', h(wrap, h(ReportsBody, { caseId: 1, current: 'b', reports: [{ id: 4, number: 2, created_at: '2026-12-25T10:00:00Z', created_by_name: 'Asha Kulkarni', pages: 9, file_size: 148000, sha256: 'ab'.repeat(32), graph_version: 'a' }] }))],
   ['Reports (none yet)', h(wrap, h(ReportsBody, { caseId: 1, current: 'b', reports: [] }))],
   ['Suspicious patterns (none found)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],

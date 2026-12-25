@@ -21,7 +21,7 @@ export function AuthShell({ title, description, children }) {
   return (
     <div className="nexus-grain flex min-h-screen bg-ground">
       {/* ── Editorial panel ─────────────────────────────────────────────── */}
-      <aside className="relative z-[1] hidden w-[44%] flex-col justify-between border-r border-line bg-surface p-10 xl:p-14 lg:flex">
+      <aside className="relative z-[1] hidden w-[44%] flex-col gap-16 border-r border-line bg-surface p-10 xl:p-14 lg:flex">
         {/* A faint network, drawn once, as the page's only illustration. */}
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full"
@@ -69,8 +69,6 @@ export function AuthShell({ title, description, children }) {
             ))}
           </ul>
         </div>
-
-        <p className="relative text-[11px] text-navy-300">Demo cases shown in the app are fictional.</p>
       </aside>
 
       {/* ── Form panel ──────────────────────────────────────────────────── */}

@@ -24,8 +24,8 @@ from .contradiction_engine import detect_contradictions
 from .data import compute_stage4_version, load_stage4_data
 from .gap_engine import detect_gaps, METHOD as GAP_METHOD
 from .geospatial_engine import (METHOD as GEO_METHOD, analyze_geospatial)
-from .hypothesis_engine import (METHOD as HYPO_METHOD, score_spec,
-                                generate_hypotheses)
+from .hypothesis_engine import (METHOD as HYPO_METHOD, HypothesisSpec,
+                                generate_hypotheses, score_spec)
 from .pattern_engine import METHOD as PATTERN_METHOD, detect_patterns
 from .timeline_engine import METHOD as TIMELINE_METHOD, analyze_timeline
 
@@ -126,6 +126,88 @@ def _stage4_hypotheses(db: Session, case_id: int) -> list[InvestigationHypothesi
     ).scalars().all()
 
 
+# --------------------------------------------------------- scoring hypotheses
+def _score_into(h: InvestigationHypothesis, data, spec: HypothesisSpec,
+                version: str) -> InvestigationHypothesis:
+    """Write what the hypothesis says, and its score on this data, into it."""
+    scored = score_spec(data, spec)
+    for name in ("title", "description", "hypothesis_type",
+                 "involved_entity_ids", "supporting_relationship_ids",
+                 "supporting_evidence_ids", "contradicting_evidence_ids",
+                 "supporting_finding_ids", "contradiction_ids"):
+        setattr(h, name, getattr(spec, name))
+    for name in ("analytical_score", "confidence_band", "score_components",
+                 "explanation"):
+        setattr(h, name, getattr(scored, name))
+    h.analysis_method, h.graph_version = HYPO_METHOD, version
+    return h
+
+
+def _own_spec(data, title: str, description: str | None, entity_ids,
+              relationship_ids, evidence_ids, contradicting_ids,
+              finding_ids) -> HypothesisSpec:
+    """A hypothesis somebody on the team wrote down. Its score also counts
+    what is directly linked to the entities it names (documented). What has
+    been deleted since then no longer counts."""
+    named = {e.id for e in data.entities} & set(entity_ids or [])
+    rels = {r.id for r in data.relationships} & set(relationship_ids or [])
+    rels |= {r.id for r in data.relationships
+             if {r.source_entity_id, r.target_entity_id} & named}
+    linked = {v for e in named for c in data.accepted_candidates.get(e, [])
+              for v in data.evidence_index.get(f"candidate:{c}", [])}
+    known = {v.id for v in data.evidence}
+    return HypothesisSpec(
+        title=title, description=description, hypothesis_type="INVESTIGATOR",
+        involved_entity_ids=sorted(named),
+        supporting_relationship_ids=sorted(rels),
+        supporting_evidence_ids=sorted(known & (linked | set(evidence_ids or []))),
+        contradicting_evidence_ids=sorted(known & set(contradicting_ids or [])),
+        supporting_finding_ids=sorted(set(finding_ids or [])))
+
+
+def _update_hypotheses(db: Session, case: Case, data, version: str,
+                       contradictions: list, findings: list[GraphFinding]
+                       ) -> list[InvestigationHypothesis]:
+    """Bring the hypotheses in line with the data; returns the new ones.
+
+    One that still holds gets its new score and keeps what the team decided
+    about it. One that no longer comes up stays as it was, marked outdated."""
+    specs = generate_hypotheses(data, contradictions)
+
+    def conflict(x, relationships) -> tuple:
+        return x.title, tuple(x.supporting_evidence_ids or []), tuple(relationships or [])
+
+    finding_id = {conflict(f, f.supporting_relationship_ids): f.id
+                  for f in findings if f.finding_type == "CONTRADICTION"}
+
+    def same(h) -> tuple:
+        # the same two people can be in conflict more than once
+        return h.hypothesis_type, h.title, tuple(h.supporting_evidence_ids or []) \
+            if h.hypothesis_type == "GENERATED_CONTRADICTION" else ()
+
+    new: list[InvestigationHypothesis] = []
+    earlier = _stage4_hypotheses(db, case.id)
+    known = {same(h): h for h in earlier}
+    for spec in specs:
+        c = spec.contradiction
+        found = c and finding_id.get(conflict(c, c.involved_relationship_ids))
+        spec.contradiction_ids = [found] if found else []
+        h = known.get(same(spec))
+        if h is None:
+            h = InvestigationHypothesis(case_id=case.id, status="ACTIVE")
+            new.append(h)
+        _score_into(h, data, spec, version)
+    db.add_all(new)
+    for h in earlier:
+        if h.hypothesis_type == "INVESTIGATOR":
+            _score_into(h, data, _own_spec(
+                data, h.title, h.description, h.involved_entity_ids,
+                h.supporting_relationship_ids, h.supporting_evidence_ids,
+                h.contradicting_evidence_ids, h.supporting_finding_ids),
+                version)
+    return new
+
+
 # ------------------------------------------------------------------ analysis
 def run_analysis(db: Session, case: Case, current_user: User) -> dict:
     data = load_stage4_data(db, case.id)
@@ -151,6 +233,12 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
     existing = [f for f in _stage4_findings(db, case.id)
                 if f.graph_version == version]
     if existing:
+        if any(h.graph_version != version
+               for h in _stage4_hypotheses(db, case.id)):
+            # the data went back to a state that was analysed before
+            _update_hypotheses(
+                db, case, data, version, detect_contradictions(data)[0]
+                + detect_claim_contradictions(data)[0], existing)
         record_audit(db, current_user, "INVESTIGATION_ANALYSIS_COMPLETED",
                      "case", str(case.id),
                      metadata={"recomputed": False, "graph_version": version,
@@ -244,45 +332,8 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
             db.add(row)
         db.flush()  # ids for the hypothesis linkage
 
-        # --- hypotheses (deterministic, bounded, versioned)
-        contradiction_ids_by_title = {f.title: f.id for f in new_findings
-                                       if f.finding_type == "CONTRADICTION"}
-        specs = generate_hypotheses(data, contradictions)
-        # link each generated-contradiction hypothesis to its finding
-        # (the engine sets explanation_prefix "Detected contradiction:
-        # <title>"; recover the title for a stable id link)
-        for spec in specs:
-            if spec.hypothesis_type != "GENERATED_CONTRADICTION":
-                continue
-            prefix = spec.explanation_prefix.removeprefix(
-                "Detected contradiction: ").strip()
-            if prefix in contradiction_ids_by_title:
-                spec.contradiction_ids = [contradiction_ids_by_title[prefix]]
-
-        new_hyps: list[InvestigationHypothesis] = []
-        existing_titles = {(h.title, h.hypothesis_type)
-                           for h in _stage4_hypotheses(db, case.id)}
-        for spec in specs:
-            if (spec.title, spec.hypothesis_type) in existing_titles:
-                continue  # idempotent: generated once per case
-            scored = score_spec(data, spec)
-            new_hyps.append(InvestigationHypothesis(
-                case_id=case.id, title=spec.title,
-                description=spec.description,
-                hypothesis_type=spec.hypothesis_type,
-                involved_entity_ids=spec.involved_entity_ids,
-                supporting_relationship_ids=spec.supporting_relationship_ids,
-                supporting_evidence_ids=spec.supporting_evidence_ids,
-                contradicting_evidence_ids=spec.contradicting_evidence_ids,
-                supporting_finding_ids=spec.supporting_finding_ids,
-                contradiction_ids=spec.contradiction_ids,
-                analytical_score=scored.analytical_score,
-                confidence_band=scored.confidence_band,
-                score_components=scored.score_components,
-                explanation=scored.explanation,
-                analysis_method=HYPO_METHOD, graph_version=version,
-                status="ACTIVE"))
-            db.add(new_hyps[-1])
+        new_hyps = _update_hypotheses(db, case, data, version, contradictions,
+                                      new_findings)
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -679,46 +730,11 @@ def create_hypothesis(db: Session, case: Case, current_user: User,
                        "supporting_finding_ids must be investigation "
                        "findings of this case.", 400)
 
-    # data-backed extension of the cited records (documented): the
-    # hypotheses score also counts evidence directly linked to the
-    # involved entities and relationships touching them
-    extra_ev: set[int] = set(evs)
-    for ent_id in entities:
-        for cid in data.accepted_candidates.get(ent_id, []):
-            extra_ev.update(data.evidence_index.get(f"candidate:{cid}", []))
-    extra_rels: set[int] = set(rels)
-    for r in data.relationships:
-        if r.source_entity_id in set(entities) or \
-                r.target_entity_id in set(entities):
-            extra_rels.add(r.id)
-
-    from .hypothesis_engine import HypothesisSpec
-    spec = HypothesisSpec(
-        title=title[:255],
-        description=(payload.get("description") or "")[:2000] or None,
-        hypothesis_type="INVESTIGATOR",
-        involved_entity_ids=sorted(set(entities)),
-        supporting_relationship_ids=sorted(extra_rels),
-        supporting_evidence_ids=sorted(extra_ev),
-        contradicting_evidence_ids=sorted(set(con_evs)),
-        supporting_finding_ids=sorted(set(findings_ids)))
-    scored = score_spec(data, spec)
-    h = InvestigationHypothesis(
-        case_id=case.id, title=spec.title,
-        description=spec.description,
-        hypothesis_type=spec.hypothesis_type,
-        involved_entity_ids=spec.involved_entity_ids,
-        supporting_relationship_ids=spec.supporting_relationship_ids,
-        supporting_evidence_ids=spec.supporting_evidence_ids,
-        contradicting_evidence_ids=spec.contradicting_evidence_ids,
-        supporting_finding_ids=spec.supporting_finding_ids,
-        contradiction_ids=spec.contradiction_ids,
-        analytical_score=scored.analytical_score,
-        confidence_band=scored.confidence_band,
-        score_components=scored.score_components,
-        explanation=scored.explanation,
-        analysis_method=HYPO_METHOD, graph_version=version,
-        status="ACTIVE")
+    spec = _own_spec(data, title,
+                     (payload.get("description") or "")[:2000] or None,
+                     entities, rels, evs, con_evs, findings_ids)
+    h = _score_into(InvestigationHypothesis(case_id=case.id, status="ACTIVE"),
+                    data, spec, version)
     db.add(h)
     db.commit()
     db.refresh(h)
