@@ -780,6 +780,34 @@ class EvidenceClaim(Base):
     location: Mapped["Location | None"] = relationship()
 
 
+# -------------------------------------------------------------------- reports
+
+class CaseReport(Base):
+    """A PDF report of a case, kept exactly as it was made."""
+
+    __tablename__ = "case_report"
+    __table_args__ = (UniqueConstraint("case_id", "number", name="uq_case_report_number"),
+                      Base.__table_args__)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("case.id", ondelete="CASCADE"), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)  # 1, 2, 3 ... per case
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, nullable=False)
+    # The rest is filled in when the PDF is finished.
+    pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    graph_version: Mapped[str | None] = mapped_column(String(32), nullable=True)  # state of the data shown
+    storage_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+
+    creator: Mapped["User | None"] = relationship()
+
+    @property
+    def created_by_name(self) -> str | None:
+        return self.creator.name if self.creator else None
+
+
 # ------------------------------------------------------------------ snapshots
 
 class CaseSnapshot(Base):

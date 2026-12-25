@@ -79,6 +79,7 @@ const {
   InvestigationGeospatialPanel, GeospatialBody,
   InvestigationGapsPanel, GapsBody, PatternsBody,
 } = await load('/src/components/cases/InvestigationPanels.jsx');
+const { ReportsBody } = await load('/src/components/cases/ReportsPanel.jsx');
 const { GraphFindingsPanel, FindingsBody } = await load('/src/components/cases/GraphFindingsPanel.jsx');
 const { PathExplorer, PathResult } = await load('/src/components/cases/PathExplorer.jsx');
 const { BridgePanel, BridgeList, ClusterPanel, ClusterList, CrossCasePanel, CrossCaseList } = await load('/src/components/cases/GraphIntelPanels.jsx');
@@ -323,6 +324,8 @@ const cases = [
   ['Geospatial (insufficient location data)', h(wrap, h(GeospatialBody, { loading: false, data: SAMPLE_GEO_INSUFFICIENT, error: null, onRetry: noop, analyzed: true, insufficient: false }))],
   ['Investigation gaps (render)', h(wrap, h(GapsBody, { loading: false, data: { current_findings: [SAMPLE_GAP_FINDING], stale_findings: [] }, error: null, onRetry: noop, analyzed: true, insufficient: false, onHighlight: noop, onToast: noop, onChanged: noop }))],
   ['Suspicious patterns (render)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [{ ...SAMPLE_GAP_FINDING, finding_type: 'SUSPICIOUS_PATTERN', details: { pattern_type: 'MONEY_CIRCLE', severity: 'HIGH' } }] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],
+  ['Reports (list)', h(wrap, h(ReportsBody, { caseId: 1, current: 'b', reports: [{ id: 4, number: 2, created_at: '2026-12-25T10:00:00Z', created_by_name: 'Asha Kulkarni', pages: 9, file_size: 148000, sha256: 'ab'.repeat(32), graph_version: 'a' }] }))],
+  ['Reports (none yet)', h(wrap, h(ReportsBody, { caseId: 1, current: 'b', reports: [] }))],
   ['Suspicious patterns (none found)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],
   ['Graph highlighting (highlightIds mechanism, reused)', h(wrap, h(NetworkGraph, { entities: [
     { id: 1, name: 'Aarav Mehta', type: 'person', resolution: 'unverified', connections: 2, apiType: 'person', aliases: [] },

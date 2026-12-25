@@ -17,6 +17,7 @@ import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/context/ToastContext';
 import { EditOnly } from '@/components/cases/EditOnly';
+import { ReportsPanel } from '@/components/cases/ReportsPanel';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService, investigationService } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
@@ -31,7 +32,8 @@ const STATE_LABEL = {
 };
 
 /**
- * Case reports — the case's state of record, all from the database:
+ * Case reports — the PDF reports of the case, and its state of record, all
+ * from the database:
  * the full count summary, the analysis state, current findings,
  * hypotheses, gaps and the case-scoped audit trail (who did what, when).
  * Nothing on this page is computed client-side or invented.
@@ -108,17 +110,19 @@ export function CaseReportsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-display text-[17px] text-navy-900">Case report</h2>
+          <h2 className="font-display text-[17px] text-navy-900">Reports</h2>
           <p className="text-[12px] text-navy-400">
-            {summary?.case_number} · compiled from the case record at {formatDateTime(new Date())}
+            {summary?.case_number} · make a PDF, or look at the state of the case below
           </p>
         </div>
         <EditOnly>
-          <Button icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
-            Run intelligence
+          <Button variant="outline" icon={running ? Loader2 : Play} loading={running} onClick={runIntelligence}>
+            Run analysis
           </Button>
         </EditOnly>
       </div>
+
+      <ReportsPanel caseId={c.id} status={status} onChanged={() => setReloadKey((k) => k + 1)} />
 
       {/* analysis state strip */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-slate-50/70 px-4 py-2.5">
@@ -168,7 +172,7 @@ export function CaseReportsPage() {
                     <p className="min-w-0 truncate text-[12.5px] font-medium text-navy-800">{f.title}</p>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {f.details?.severity && <Badge variant={f.details.severity === 'HIGH' ? 'danger' : 'warning'}>{f.details.severity}</Badge>}
-                      <Badge variant="default">{f.finding_type.replace('_', ' ')}</Badge>
+                      <Badge variant="default">{f.finding_type.replace(/_/g, ' ')}</Badge>
                     </span>
                   </div>
                   {f.summary && <p className="mt-0.5 text-[11.5px] text-navy-500">{f.summary}</p>}
@@ -181,7 +185,7 @@ export function CaseReportsPage() {
               )}
             </ul>
           ) : (
-            <EmptyState compact icon={AlertTriangle} title="No findings yet" description="Run the intelligence to compute findings from the confirmed case data." />
+            <EmptyState compact icon={AlertTriangle} title="No findings yet" description="Run the analysis to compute findings from the accepted data." />
           )}
         </Card>
 
@@ -208,7 +212,7 @@ export function CaseReportsPage() {
                 ))}
               </ul>
             ) : (
-              <EmptyState compact icon={Lightbulb} title="No hypotheses yet" description="Competing explanations are generated when the intelligence runs." />
+              <EmptyState compact icon={Lightbulb} title="No hypotheses yet" description="Competing explanations are generated when the analysis runs." />
             )}
           </Card>
 
@@ -227,7 +231,7 @@ export function CaseReportsPage() {
                 ))}
               </ul>
             ) : (
-              <EmptyState compact icon={HelpCircle} title="No gaps detected" description="Gaps in the confirmed record surface here when the intelligence runs." />
+              <EmptyState compact icon={HelpCircle} title="No gaps detected" description="Gaps in the accepted data show here when the analysis runs." />
             )}
           </Card>
         </div>

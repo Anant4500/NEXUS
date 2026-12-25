@@ -42,7 +42,7 @@ from ..graph_intelligence.finding_service import (
     _candidate_id_from_meta, load_accepted_candidates, load_evidence_index)
 
 
-RULES = "2"  # raise when a new kind of finding is added
+RULES = "3"  # raise when the analysis would find or say something else
 
 
 @dataclass(frozen=True)
@@ -104,7 +104,7 @@ class Stage4Data:
     locations: list[LocationRecord] = field(default_factory=list)
     # stage 5: confirmed structured claims (evidence_claim table)
     claims: list[ClaimRecord] = field(default_factory=list)
-    # source_reference -> [evidence ids]  (the candidate:{id} link index)
+    # "candidate:{id}" (items) and "relationship:{id}" (links) -> [evidence ids]
     evidence_index: dict[str, list[int]] = field(default_factory=dict)
     # entity_id -> [accepted entity-candidate ids]
     accepted_candidates: dict[int, list[int]] = field(default_factory=dict)

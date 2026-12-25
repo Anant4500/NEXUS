@@ -62,7 +62,7 @@ def _records_a():
         RelationshipRecord(9105, CASE_A, 902, 907, "CALLED", candidate_id=951),
         RelationshipRecord(9106, CASE_A, 903, 906, "CALLED"),
     ]
-    ev_index = {"candidate:950": [801, 802], "candidate:951": [803]}
+    ev_index = {"candidate:950": [801, 802], "relationship:9101": [801, 802], "relationship:9105": [803]}
     accepted = {901: [950]}
     return ents, rels, ev_index, accepted
 

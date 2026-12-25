@@ -67,7 +67,7 @@ class RelationshipRecord:
     relationship_type: str
     # Stage 2 provenance: the relationship-candidate id this row was
     # accepted from (None for seeded rows). Used to count supporting
-    # evidence rows (source_reference "candidate:{id}").
+    # evidence rows (see ``load_evidence_index``).
     candidate_id: int | None = None
 
 
@@ -217,7 +217,7 @@ def build_case_graph(entities: list[EntityRecord],
             continue
         ev_ids: list[int] = []
         if r.candidate_id is not None:
-            ev_ids = list(evidence_index.get(f"candidate:{r.candidate_id}", []))
+            ev_ids = list(evidence_index.get(f"relationship:{r.id}", []))
         edges[key] = EdgeInfo(
             edge_key=key, relationship_id=r.id,
             relationship_type=r.relationship_type,
@@ -273,7 +273,7 @@ def build_merged_graph(entities: list[EntityRecord],
             continue
         ev_ids: list[int] = []
         if r.candidate_id is not None:
-            ev_ids = list(evidence_index.get(f"candidate:{r.candidate_id}", []))
+            ev_ids = list(evidence_index.get(f"relationship:{r.id}", []))
         edges[key] = EdgeInfo(
             edge_key=key, relationship_id=r.id,
             relationship_type=r.relationship_type,

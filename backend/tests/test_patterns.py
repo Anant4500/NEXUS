@@ -109,11 +109,26 @@ def together(offset_minutes, places=("T1", "T2", "T3")):
     return record(A, mine), record(B, theirs)
 
 
+def test_circles_of_the_same_payments_are_reported_once():
+    """1-2-3-1 and 1-2-3-4-1 share two of their steps; 5-6-7-5 is another matter."""
+    from app.services.investigation_intelligence import pattern_engine as engine
+
+    class Records:
+        name = {i: f"A{i}" for i in range(1, 8)}
+        links = [engine.Link(n, "TRANSFERRED_TO", a, b, None, payments=engine.Counter({(f"2026-07-{n + 1:02d}", 50_000.0 - n, None): 1}))
+                 for n, (a, b) in enumerate([(1, 2), (2, 3), (3, 1), (3, 4), (4, 1), (5, 6), (6, 7), (7, 5)])]
+
+        def called(self, i):
+            return self.name[i]
+    found = engine._money_circles(Records())
+    assert [p.details["accounts"] for p in found] == [3, 3]
+
+
 def test_two_phones_that_travel_together(analyse):
     f = analyse(*together(25))["SEEN_TOGETHER"]
     assert A in f["title"] and B in f["title"]
     assert (f["details"]["days"], f["details"]["places"]) == (3, 3)
-    assert "01 Jun 2026, 10:25 at Tower T1" in f["explanation"][0]
+    assert "1 Jun 2026, 10:25 at Tower T1" in f["explanation"][0]
 
 
 @pytest.mark.parametrize("files", [together(300), together(25, ("T1", "T1", "T1"))],

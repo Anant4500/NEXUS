@@ -30,7 +30,7 @@ NEXUS is a shared workspace for criminal investigations.
 | Graph | **Works** since step 5. Until then no case ever showed its graph: the boxes stayed invisible | Done |
 | Run analysis | **Works** at any point in a case since step 6 | Done |
 | Search | **Works** since step 6, also inside files and in every way of writing a number or name | Done |
-| Investigation report | On screen only. There is no file to download or print | Step 7 |
+| Investigation report | **Works** since step 7: a PDF, numbered and kept with its fingerprint | Done |
 
 ### How call and phone lists were read before step 5
 
@@ -137,12 +137,20 @@ Built for a public website from the start:
 
 **Known limit:** in Urdu scans, vehicle numbers written in Latin letters can be misread. Compare them with the picture.
 
-### Step 7: Investigation report
+### Step 7: Investigation report ✅ Done
 
-- Download a **PDF report** for a case: summary, team, evidence list, key people and phones, graph picture, call analysis, timeline, contradictions, gaps, and the source of every finding.
-- Record who generated each report and when.
+- **Make a report** on the Reports tab of a case. If the analysis is out of date, it runs first by itself.
+- **What is in the PDF:** a first page with what stands out, then team, files, people, phones, accounts and vehicles, a picture of the connections, calls, money, suspicious patterns, contradictions, timeline, who is in contact with whom, open questions, and how the report was made. A sample is in `docs/demo/sample_report.pdf`.
+- **Every finding names its source:** the file and the rows, lines or pages. No internal numbers are printed.
+- **It says what is missing:** items nobody has reviewed yet, files that could not be read, and an analysis that is out of date.
+- **Hindi, Marathi and Urdu** quotes are printed in their own letters.
+- **Kept unchanged.** Each report has a number, who made it, when, and a SHA-256 fingerprint. A PDF that was altered on the server is not handed out. Making and downloading are both in the audit trail.
+- **Who may:** the team makes reports, analysts can only download, and people outside the team are told that nothing exists.
+- Also fixed: evidence of items and of links with the same number was mixed up; a link stated by two files counted only one of them; "The same person also has" named a bank account among the phones; the same circle of payments was reported several times; two people saving files at the same moment could get an error; "Retry failed files" said it was finished before the files were read again.
 
-**You will see:** a finished PDF for a case.
+**Result:** the made-up sample case gives a 9-page PDF in about a second; a case with 9,000 records gives 16 pages in two seconds.
+
+**Known limits:** the report text is in English. Long lists are shortened to the most important entries, and the report says so. Copying Hindi, Marathi or Urdu text out of the PDF can give wrong letters, although they are printed correctly.
 
 ### Step 8: Remaining screens
 
@@ -167,6 +175,7 @@ Built for a public website from the start:
 - Turn on HTTPS, production settings and automatic daily backups of the database and the evidence files.
 - Install Tesseract with its language files on the server.
 - Leave demo users and demo cases out, and create your real administrator.
+- **Decide about the licence of PyMuPDF**, the part that makes the PDFs and reads scanned PDF pages. It is free under the AGPL, which can oblige you to give NEXUS's source code to its users. Otherwise buy its commercial licence, or replace it.
 - Check security once more on the live address before any real case goes in.
 
 **You will need:** an account with a hosting provider (this costs money each month) and a domain name.

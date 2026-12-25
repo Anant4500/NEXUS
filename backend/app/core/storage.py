@@ -24,7 +24,7 @@ import hashlib
 import io
 import os
 import re
-import shutil
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -115,18 +115,27 @@ class LocalObjectStorage(ObjectStorage):
         parts = [p for p in key.replace("\\", "/").split("/") if p and p != "."]
         if any(p == ".." for p in parts):
             raise StorageError("storage key escaped the storage root")
-        target = os.path.join(self.root, *parts)
-        if not os.path.realpath(target).startswith(
-                os.path.realpath(self.root) + os.sep):
+        # Compared as text. Asking the disk for the real path gives changing
+        # answers on Windows while another upload is creating the folder.
+        target = os.path.normpath(os.path.join(self.root, *parts))
+        if not target.startswith(self.root + os.sep):
             raise StorageError("storage key escaped the storage root")
         return target
 
     def save(self, key: str, data: bytes, content_type: str | None = None) -> int:
         target = self._path(key)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
         tmp = target + ".part"
-        with open(tmp, "wb") as out:
-            out.write(data)
+        for attempt in range(5):
+            try:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with open(tmp, "wb") as out:
+                    out.write(data)
+                break
+            except (FileNotFoundError, PermissionError):
+                # somebody deleted the last other file, and with it the folder
+                if attempt == 4:
+                    raise
+                time.sleep(0.02)
         os.replace(tmp, target)
         return len(data)
 
@@ -141,11 +150,9 @@ class LocalObjectStorage(ObjectStorage):
         target = self._path(key)
         if os.path.isfile(target):
             os.remove(target)
-        case_dir = os.path.dirname(target)
         try:
-            if os.path.isdir(case_dir) and not os.listdir(case_dir):
-                shutil.rmtree(case_dir, ignore_errors=True)
-        except OSError:  # pragma: no cover — best effort
+            os.rmdir(os.path.dirname(target))  # only ever removes an empty folder
+        except OSError:
             pass
 
     def exists(self, key: str) -> bool:

@@ -1,7 +1,7 @@
 """Platform data models (SQLAlchemy)."""
 
 from .models import (AuditLog, Base, Case, CaseAnalysisRun, CaseMember, CaseProcessingJob,
-                     CaseSnapshot, Contradiction, Document,
+                     CaseReport, CaseSnapshot, Contradiction, Document,
                      DocumentProcessingJob,
                      DocumentExtraction, Entity, EntityCandidate,
                      EntityMatchSuggestion, Evidence, EvidenceClaim,
@@ -11,7 +11,7 @@ from .models import (AuditLog, Base, Case, CaseAnalysisRun, CaseMember, CaseProc
 
 __all__ = [
     "AuditLog", "Base", "Case", "CaseAnalysisRun", "CaseMember", "CaseProcessingJob",
-    "CaseSnapshot", "Contradiction", "Document",
+    "CaseReport", "CaseSnapshot", "Contradiction", "Document",
     "DocumentProcessingJob",
     "DocumentExtraction", "Entity", "EntityCandidate",
     "EntityMatchSuggestion",

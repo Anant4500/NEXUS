@@ -429,7 +429,7 @@ class TestHypothesisEngine:
 class TestEvidenceImpact:
     def _sim_case(self):
         """A-B (proven only by ev 1) and B-C (proven by ev 2)."""
-        ev_index = {"candidate:11": [1], "candidate:22": [2]}
+        ev_index = {"relationship:1": [1], "relationship:2": [2]}
         d = _data(
             entities=_ents(("person", "A"), ("person", "B"),
                            ("person", "C")),
@@ -477,7 +477,7 @@ class TestEvidenceImpact:
                            RelationshipRecord(2, 999, 2, 3, "MET", 11)],
             evidence=[EvidenceRecord(1, 999, "document", None,
                                      "candidate:11")],
-            evidence_index={"candidate:11": [1]})
+            evidence_index={"relationship:2": [1]})
         out = evidence_impact.simulate_removal(None, d, 1)
         # B-C is solely proven by ev 1 -> cut; A-B has NO provenance ->
         # kept (no fabrication of absence). A stays in the main component.

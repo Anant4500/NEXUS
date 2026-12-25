@@ -97,22 +97,25 @@ def _render_pdf_page(stream: io.BytesIO, page_no: int, dpi: int) -> bytes | None
     """Rasterize one PDF page to PNG bytes (None when the rasterizer is
     unavailable).
 
-    PyMuPDF's ``fitz.open`` takes the document as a *bytes* payload via the
+    PyMuPDF's ``open`` takes the document as a *bytes* payload via the
     ``stream=`` keyword (a file-like positional is rejected), so the object
     is read to bytes first.
     """
     try:
-        import fitz  # PyMuPDF
+        import pymupdf
+
+        from ..core.pdf_lock import PYMUPDF
     except ImportError:
         return None
     try:
         stream.seek(0)
-        doc = fitz.open(stream=stream.read())
-        try:
-            page = doc.load_page(page_no - 1)
-            return page.get_pixmap(dpi=dpi).tobytes("png")
-        finally:
-            doc.close()
+        with PYMUPDF:
+            doc = pymupdf.open(stream=stream.read())
+            try:
+                page = doc.load_page(page_no - 1)
+                return page.get_pixmap(dpi=dpi).tobytes("png")
+            finally:
+                doc.close()
     except Exception:  # noqa: BLE001 — caller decides how to fail
         return None
 

@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 
 from ..core.database import SessionLocal
 from ..models import (CaseAnalysisRun, Case, CaseProcessingJob, Document, DocumentExtraction,
+                      DocumentProcessingJob,
                       Entity, EntityCandidate, EntityMatchSuggestion,
                       Relationship, RelationshipCandidate)
 from ..security.rbac import CurrentUser
@@ -236,8 +237,13 @@ def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
             # UPLOADED (kicked, so not in `pending`, but not PROCESSING
             # yet either) — it must keep the loop alive, otherwise the
             # case job would finish while the doc is still queued.
+            # A file that is read again still says FAILED until the worker
+            # takes it, so the files handed over here are asked about as well.
+            handed_over = set(db.scalars(select(DocumentProcessingJob.document_id).where(
+                DocumentProcessingJob.document_id.in_(retried),
+                DocumentProcessingJob.status.in_(("QUEUED", "PROCESSING")))))
             non_terminal = [d for d, s in states.items()
-                            if s in ("UPLOADED", "PROCESSING")]
+                            if s in ("UPLOADED", "PROCESSING") or d in handed_over]
             # Reflect the real in-flight document in the stage.
             if in_flight:
                 job.current_stage = f"processing: {in_flight[0]}"
@@ -348,8 +354,14 @@ def state_of(db: Session, case: Case) -> str:
 def settle(db: Session, case: Case) -> None:
     """Bring the stored state in line with the case. Called after every step:
     a file was read, items were decided, an analysis ended."""
-    if sm.read_state(db, case) != sm.CLOSED:
-        sm.transition(db, case, state_of(db, case))
+    if sm.read_state(db, case) == sm.CLOSED:
+        return
+    for _ in range(3):
+        state = state_of(db, case)
+        sm.transition(db, case, state)
+        # Somebody else may have changed the case between looking and writing.
+        if state_of(db, case) == state:
+            return
 
 
 def latest_job(db: Session, case: Case) -> CaseProcessingJob | None:

@@ -147,6 +147,19 @@ class TeamMemberOut(BaseModel):
     added_by_name: str | None
 
 
+class CaseReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    number: int
+    created_at: datetime
+    created_by_name: str | None
+    pages: int
+    file_size: int
+    sha256: str
+    graph_version: str
+
+
 class TeamMemberIn(BaseModel):
     user_id: int
     team_role: TeamRole = "MEMBER"

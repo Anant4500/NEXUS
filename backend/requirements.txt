@@ -20,7 +20,7 @@ reportlab>=4.0        # court-ready PDF case files
 cryptography>=42.0    # AES-256-GCM encryption of the audit log at rest
 pillow>=10.0          # scanned-document handling
 pytesseract>=0.3.10   # OCR of scanned FIRs (also needs the tesseract binary)
-pymupdf>=1.24         # PDF page rasterization for OCR of scanned PDF pages
+pymupdf>=1.26         # makes the PDF reports, and turns scanned PDF pages into pictures for OCR
 boto3>=1.34           # S3-compatible object storage backend (STORAGE_BACKEND=s3)
 
 # Optional

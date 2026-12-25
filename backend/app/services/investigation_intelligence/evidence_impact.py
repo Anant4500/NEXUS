@@ -50,7 +50,7 @@ def _linked_relationships(d: Stage4Data, evidence_id: int) -> list[int]:
     for r in d.relationships:
         if r.candidate_id is None:
             continue
-        refs = d.evidence_index.get(f"candidate:{r.candidate_id}")
+        refs = d.evidence_index.get(f"relationship:{r.id}")
         if refs and evidence_id in refs:
             out.append(r.id)
     return sorted(out)
@@ -63,7 +63,7 @@ def _linked_entities(d: Stage4Data, evidence_id: int) -> list[int]:
     ids = set()
     for ent_id, cand_ids in d.accepted_candidates.items():
         for cid in cand_ids:
-            if ev.source_reference and \
+            if ev.evidence_type != "extracted_relationship" and \
                     ev.source_reference == f"candidate:{cid}":
                 ids.add(ent_id)
     return sorted(ids)
@@ -182,7 +182,7 @@ def _pair_evidence(d: Stage4Data, rel_ids: list[int]) -> set[int]:
     for r in d.relationships:
         if r.id not in rel_ids or r.candidate_id is None:
             continue
-        out.update(d.evidence_index.get(f"candidate:{r.candidate_id}", []))
+        out.update(d.evidence_index.get(f"relationship:{r.id}", []))
     return out
 
 
@@ -215,7 +215,7 @@ def simulate_removal(db: Session, d: Stage4Data, evidence_id: int) -> dict:
             continue
         other_evidence = _pair_evidence(d, [r.id for r in rels]) - {evidence_id}
         has_this = any(evidence_id in (d.evidence_index.get(
-            f"candidate:{r.candidate_id}", []) if r.candidate_id else [])
+            f"relationship:{r.id}", []) if r.candidate_id else [])
             for r in rels)
         has_unproven = any(r.candidate_id is None for r in rels)
         if has_this and not other_evidence and not has_unproven:

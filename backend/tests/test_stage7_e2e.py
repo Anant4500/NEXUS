@@ -35,7 +35,7 @@ import pytest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.core.database import SessionLocal  # noqa: E402
-from app.models import Case as _Case  # noqa: E402
+from app.models import Case as _Case, DocumentProcessingJob  # noqa: E402
 
 RUN = time.strftime("%Y%m%d-%H%M%S")
 # `client`, `auth`, `analyst` and `investigator_b` come from conftest
@@ -365,6 +365,9 @@ def test_failure_isolation_and_retry(client, auth):
     assert ps["job"]["status"] == "COMPLETED"
     assert ps["job"]["failed_documents"] == 1
     assert ps["job"]["processed_documents"] == 2
+    with SessionLocal() as db:  # "finished" means that the file really was read again
+        again = db.query(DocumentProcessingJob).filter(DocumentProcessingJob.document_id == bad[0]["id"]).one()
+        assert (again.attempts, again.status) == (2, "FAILED")
     docs = {d["filename"]: d for d in
             client.get(f"/api/v1/cases/{case_id}/documents",
                        headers=auth).json()}

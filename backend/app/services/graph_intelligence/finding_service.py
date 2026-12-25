@@ -19,12 +19,12 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, select
+from sqlalchemy.orm import Session, aliased
 
 from ...core.errors import ApiError, not_found
 from ...models import (Case, Entity, EntityCandidate, GraphFinding,
-                       Relationship)
+                       Relationship, RelationshipCandidate)
 from ..auth_service import record_audit
 from .bridge_analysis import analyze_bridges
 from .cluster_analysis import analyze_clusters
@@ -93,16 +93,45 @@ def load_merged_records(db: Session, case_ids: set[int]
 
 def load_evidence_index(db: Session, case_ids: list[int] | None = None
                         ) -> dict[str, list[int]]:
-    """source_reference ("candidate:{id}") -> evidence ids, one pass."""
+    """Which evidence supports what: "candidate:{id}" -> evidence ids for the
+    items, and "relationship:{id}" -> evidence ids for the links, with one id
+    for every file that states the link.
+
+    The evidence rows of items and of links both say "candidate:{id}", but
+    their numbers come from two tables, so the two are told apart here."""
     from ...models import Evidence
-    q = select(Evidence.id, Evidence.source_reference)
+    q = select(Evidence.id, Evidence.source_reference, Evidence.evidence_type)
     if case_ids is not None:
         q = q.where(Evidence.case_id.in_(case_ids))
     index: dict[str, list[int]] = {}
-    for ev_id, ref in db.execute(q).all():
+    of_link_candidate: dict[str, list[int]] = {}
+    for ev_id, ref, kind in db.execute(q.order_by(Evidence.id)).all():
         if ref:
-            index.setdefault(ref, []).append(ev_id)
+            (of_link_candidate if kind == "extracted_relationship" else index).setdefault(ref, []).append(ev_id)
+    for rel_id, candidate_ids in accepted_links(db, case_ids).items():
+        found = [i for cid in candidate_ids for i in of_link_candidate.get(f"candidate:{cid}", [])]
+        if found:
+            index[f"relationship:{rel_id}"] = found
     return index
+
+
+def accepted_links(db: Session, case_ids: list[int] | None = None) -> dict[int, list[int]]:
+    """relationship id -> every accepted link candidate behind it. Two files
+    can state the same link; it is then one relationship with two."""
+    source, target = aliased(EntityCandidate), aliased(EntityCandidate)
+    q = (select(Relationship.id, RelationshipCandidate.id)
+         .join(source, source.accepted_entity_id == Relationship.source_entity_id)
+         .join(target, target.accepted_entity_id == Relationship.target_entity_id)
+         .join(RelationshipCandidate, and_(RelationshipCandidate.source_candidate_id == source.id,
+                                           RelationshipCandidate.target_candidate_id == target.id,
+                                           RelationshipCandidate.relationship_type == Relationship.relationship_type))
+         .where(RelationshipCandidate.status == "ACCEPTED"))
+    if case_ids is not None:
+        q = q.where(Relationship.case_id.in_(case_ids), RelationshipCandidate.case_id.in_(case_ids))
+    found: dict[int, list[int]] = {}
+    for rel_id, candidate_id in db.execute(q.order_by(RelationshipCandidate.id)):
+        found.setdefault(rel_id, []).append(candidate_id)
+    return found
 
 
 def load_accepted_candidates(db: Session, case_ids: list[int] | None = None

@@ -595,7 +595,7 @@ class DeterministicProvider(CopilotProvider):
                 continue
             if r.candidate_id is not None:
                 out.update(ctx.data.evidence_index.get(
-                    f"candidate:{r.candidate_id}", []))
+                    f"relationship:{r.id}", []))
         for e in ctx.data.events:
             if e.entity_id == eid and e.evidence_id:
                 out.add(e.evidence_id)
@@ -618,7 +618,7 @@ class DeterministicProvider(CopilotProvider):
             linked_rels = [r.id for r in ctx.data.relationships
                            if r.candidate_id is not None
                            and eid in ctx.data.evidence_index.get(
-                               f"candidate:{r.candidate_id}", [])]
+                               f"relationship:{r.id}", [])]
             linked_events = [e.id for e in ctx.data.events
                              if e.evidence_id == eid]
             linked_claims = [c for c in ctx.data.claims if c.evidence_id == eid]

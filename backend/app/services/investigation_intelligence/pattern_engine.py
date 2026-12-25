@@ -53,7 +53,7 @@ class Pattern:
 
 
 @dataclass
-class _Link:
+class Link:
     """One accepted link with everything all files say about it."""
     id: int
     type: str
@@ -61,17 +61,25 @@ class _Link:
     target: int
     evidence_id: int | None
     days: Counter = field(default_factory=Counter)     # date -> calls/records that day
-    times: set = field(default_factory=set)            # minutes since EPOCH
+    seconds: Counter = field(default_factory=Counter)  # date -> time talked
+    messages: Counter = field(default_factory=Counter)  # date -> how many of them were messages
+    undated: int = 0                                   # records without a readable date
+    times: Counter = field(default_factory=Counter)    # minutes since EPOCH -> how often
     payments: Counter = field(default_factory=Counter)  # (date, amount, cash) -> how often
 
+    @property
+    def count(self) -> int:
+        return sum(self.days.values()) + self.undated
 
-def _load(db: Session, d: Stage4Data) -> tuple[list[_Link], set[int], dict[int, Counter]]:
-    """(links, phones whose own record is in the case, cash paid in per account)"""
+
+def _load(db: Session, d: Stage4Data) -> tuple[list[Link], set[int], dict[int, Counter], dict[int, list[int]]]:
+    """(links, phones whose own record is in the case, cash paid in per
+    account, the evidence for that cash)"""
     by_candidate: dict[int, Relationship] = {}
-    links: dict[int, _Link] = {}
+    links: dict[int, Link] = {}
     for r in db.scalars(select(Relationship).where(Relationship.case_id == d.case_id)):
         meta = r.meta or {}
-        links[r.id] = _Link(r.id, r.relationship_type, r.source_entity_id, r.target_entity_id,
+        links[r.id] = Link(r.id, r.relationship_type, r.source_entity_id, r.target_entity_id,
                             meta.get("source_evidence_id"))
         for record in meta.get("records", []):
             by_candidate[record["candidate_id"]] = r
@@ -86,28 +94,38 @@ def _load(db: Session, d: Stage4Data) -> tuple[list[_Link], set[int], dict[int, 
         for day in details["days"]:
             date = day["first"][:10]
             link.days[date] = max(link.days[date], day["count"])
-        link.times.update(details.get("times", []))
+            link.seconds[date] = max(link.seconds[date], day["seconds"])
+            link.messages[date] = max(link.messages[date], day["messages"])
+        link.undated = max(link.undated, details["count"] - sum(day["count"] for day in details["days"]))
+        for minute, n in Counter(details.get("times", [])).items():
+            link.times[minute] = max(link.times[minute], n)
         for payment, n in Counter(map(tuple, details.get("payments", []))).items():
             link.payments[payment] = max(link.payments[payment], n)
 
     own_record: set[int] = set()
     cash_in: dict[int, Counter] = defaultdict(Counter)
+    cash_evidence: dict[int, list[int]] = defaultdict(list)
     for c in db.scalars(select(EntityCandidate).where(
             EntityCandidate.case_id == d.case_id, EntityCandidate.status == "ACCEPTED",
             EntityCandidate.entity_type.in_(("phone", "account")))):
         details = c.details or {}
         if details.get("own_record"):
             own_record.add(c.accepted_entity_id)
+        if details.get("cash_in"):
+            cash_evidence[c.accepted_entity_id] += d.evidence_index.get(f"candidate:{c.id}", [])
         for payment, n in Counter(map(tuple, details.get("cash_in", []))).items():
             total = cash_in[c.accepted_entity_id]
             total[payment] = max(total[payment], n)
-    return list(links.values()), own_record, cash_in
+    return list(links.values()), own_record, cash_in, cash_evidence
 
 
-class _Case:
+class CaseRecords:
+    """The accepted links of a case with everything the files say about them."""
+
     def __init__(self, db: Session, d: Stage4Data):
-        self.links, self.own_record, self.cash_in = _load(db, d)
+        self.links, self.own_record, self.cash_in, self.cash_evidence = _load(db, d)
         self.name = {e.id: e.canonical_name for e in d.entities}
+        self.kind = {e.id: e.entity_type for e in d.entities}
         self.owners: dict[int, list[int]] = defaultdict(list)
         for link in self.links:
             if link.type == "OWNS":
@@ -118,7 +136,7 @@ class _Case:
         owners = [self.name[o] for o in self.owners.get(entity_id, []) if o in self.name]
         return self.name[entity_id] + (f" ({', '.join(owners)})" if owners else "")
 
-    def calls_of(self, phone: int) -> list[_Link]:
+    def calls_of(self, phone: int) -> list[Link]:
         return [x for x in self.links if x.type in ("CALLED", "MESSAGED") and phone in (x.source, x.target)]
 
 
@@ -133,7 +151,7 @@ def _nice(date: str) -> str:
 
 # -------------------------------------------------------------------- phones
 
-def _short_lived_phones(case: _Case) -> list[Pattern]:
+def _short_lived_phones(case: CaseRecords) -> list[Pattern]:
     found = []
     for phone in sorted(case.own_record):
         links = case.calls_of(phone)
@@ -146,9 +164,8 @@ def _short_lived_phones(case: _Case) -> list[Pattern]:
         if span > SHORT_USE_DAYS:
             continue
         others = sorted({case.name[x.target] for o in case.owners.get(phone, []) for x in case.links
-                         if x.type == "OWNS" and x.source == o and x.target != phone and x.target in case.own_record
-                         or x.type == "OWNS" and x.source == o and x.target != phone
-                         and case.name.get(x.target, "").lstrip("+").isdigit()})
+                         if x.type == "OWNS" and x.source == o and x.target != phone
+                         and case.kind.get(x.target) == "phone"})
         ids, evidence = _evidence(links)
         found.append(Pattern(
             "SHORT_LIVED_PHONE", "HIGH" if others else "MEDIUM",
@@ -166,7 +183,7 @@ def _short_lived_phones(case: _Case) -> list[Pattern]:
     return found
 
 
-def _unusual_days(case: _Case) -> list[Pattern]:
+def _unusual_days(case: CaseRecords) -> list[Pattern]:
     found = []
     for phone in sorted(case.own_record):
         links = case.calls_of(phone)
@@ -197,7 +214,7 @@ def _unusual_days(case: _Case) -> list[Pattern]:
     return sorted(found, key=lambda p: -p.details["z"])
 
 
-def _seen_together(case: _Case) -> list[Pattern]:
+def _seen_together(case: CaseRecords) -> list[Pattern]:
     at_place: dict[int, list[tuple[int, int]]] = defaultdict(list)
     link_of = {}
     for x in case.links:
@@ -222,7 +239,7 @@ def _seen_together(case: _Case) -> list[Pattern]:
             continue
         calls = sum(sum(x.days.values()) for x in case.calls_of(a) if b in (x.source, x.target))
         ids, evidence = _evidence([link_of[who, p] for who in (a, b) for p in places if (who, p) in link_of])
-        shown = [f"{(EPOCH + timedelta(minutes=t)):%d %b %Y, %H:%M} at {case.name[p]}"
+        shown = [f"{_nice((EPOCH + timedelta(minutes=t)).isoformat())}, {(EPOCH + timedelta(minutes=t)):%H:%M} at {case.name[p]}"
                  for (_, p), t in sorted(spots.items(), key=lambda kv: kv[1])[:6]]
         found.append(Pattern(
             "SEEN_TOGETHER", "MEDIUM" if calls >= 10 else "HIGH",
@@ -240,7 +257,7 @@ def _seen_together(case: _Case) -> list[Pattern]:
 
 # --------------------------------------------------------------------- money
 
-def _money_circles(case: _Case) -> list[Pattern]:
+def _money_circles(case: CaseRecords) -> list[Pattern]:
     paid = nx.DiGraph()
     for x in case.links:
         if x.type == "TRANSFERRED_TO" and x.payments:
@@ -279,11 +296,18 @@ def _money_circles(case: _Case) -> list[Pattern]:
              "and each step possible after the one before.",
              "Rule out: loans and repayments, or ordinary business between firms that buy from each other."],
             list(path), ids, evidence, {"accounts": len(path), "smallest_step": smallest}))
-    return sorted(found, key=lambda p: -p.details["smallest_step"])
+    # Where many accounts pay each other, the same payments are part of many
+    # circles. Only the largest of them is a lead of its own.
+    chosen: list[Pattern] = []
+    for p in sorted(found, key=lambda p: (-p.details["smallest_step"], len(p.relationship_ids))):
+        steps = set(p.relationship_ids)
+        if all(2 * len(steps.intersection(c.relationship_ids)) < len(steps) for c in chosen):
+            chosen.append(p)
+    return chosen
 
 
-def _split_payments(case: _Case) -> list[Pattern]:
-    into: dict[int, list[tuple[str, float, bool | None, _Link | None]]] = defaultdict(list)
+def _split_payments(case: CaseRecords) -> list[Pattern]:
+    into: dict[int, list[tuple[str, float, bool | None, Link | None]]] = defaultdict(list)
     for x in case.links:
         if x.type == "TRANSFERRED_TO":
             for (day, amount, cash), n in x.payments.items():
@@ -308,6 +332,8 @@ def _split_payments(case: _Case) -> list[Pattern]:
         cash = all(p[2] for p in best)
         total = sum(p[1] for p in best)
         ids, evidence = _evidence(links)
+        if any(p[3] is None for p in best):  # cash paid in is a fact about the account, not a link
+            evidence = sorted({*evidence, *case.cash_evidence[account]})
         payers = sorted({case.called(x.source) for x in links})
         found.append(Pattern(
             "SPLIT_PAYMENTS", "HIGH" if cash else "MEDIUM",
@@ -327,7 +353,7 @@ def _split_payments(case: _Case) -> list[Pattern]:
 
 def detect_patterns(db: Session, d: Stage4Data) -> tuple[list[Pattern], dict]:
     """(patterns, what could be checked)"""
-    case = _Case(db, d)
+    case = CaseRecords(db, d)
     found = []
     for rule in (_split_payments, _money_circles, _short_lived_phones, _seen_together, _unusual_days):
         found += rule(case)[:MOST_PER_KIND]
