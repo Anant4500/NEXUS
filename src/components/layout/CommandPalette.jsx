@@ -6,7 +6,6 @@ import {
   Briefcase,
   Share2,
   FolderOpen,
-  History,
   MapPin,
   Link2,
   LayoutDashboard,
@@ -18,7 +17,9 @@ import {
   Radar,
   SearchX,
 } from 'lucide-react';
-import { investigationService } from '@/services';
+import { searchService } from '@/services/v1';
+import { useAuth } from '@/context/AuthContext';
+import { getActiveV1CaseId, v1CaseTabs } from '@/lib/navigation';
 import { useTheme } from '@/context/ThemeContext';
 import { Spinner } from '@/components/ui/LoadingState';
 import { cn } from '@/lib/utils';
@@ -30,17 +31,27 @@ export function openCommandPalette() {
   window.dispatchEvent(new Event(COMMAND_PALETTE_EVENT));
 }
 
+/** One group per `result_type` the search returns. */
 const RESULT_GROUPS = [
-  { key: 'cases', label: 'Cases & Investigations', icon: Briefcase },
-  { key: 'entities', label: 'Entities', icon: Share2 },
+  { key: 'case', label: 'Cases', icon: Briefcase },
+  { key: 'entity', label: 'Entities', icon: Share2 },
   { key: 'evidence', label: 'Evidence', icon: FolderOpen },
-  { key: 'documents', label: 'Documents', icon: FolderOpen },
-  { key: 'relationships', label: 'Relationships', icon: Link2 },
-  { key: 'findings', label: 'Graph Findings', icon: Radar },
-  { key: 'hypotheses', label: 'Hypotheses', icon: Radar },
-  { key: 'locations', label: 'Locations', icon: MapPin },
-  { key: 'events', label: 'Timeline Events', icon: History },
+  { key: 'document', label: 'Documents', icon: FolderOpen },
+  { key: 'relationship', label: 'Relationships', icon: Link2 },
+  { key: 'finding', label: 'Graph Findings', icon: Radar },
+  { key: 'hypothesis', label: 'Hypotheses', icon: Radar },
+  { key: 'location', label: 'Locations', icon: MapPin },
 ];
+
+function groupResults({ results, total }) {
+  const groups = { total };
+  results.forEach((r) => {
+    (groups[r.result_type] ||= []).push({
+      id: r.id, label: r.label, sub: r.sub, to: r.url || `/cases/${r.case_id}`,
+    });
+  });
+  return groups;
+}
 
 /**
  * Command palette — one place to go anywhere or find anything.
@@ -54,6 +65,8 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isDark, toggle } = useTheme();
+  const { user } = useAuth();
+  const canCreate = user?.role !== 'ANALYST';
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -81,13 +94,14 @@ export function CommandPalette() {
 
   /** Static destinations and actions, always available. */
   const commands = useMemo(() => {
-    const caseMatch = location.pathname.match(/^\/investigations\/([^/]+)/);
-    const caseId = caseMatch && caseMatch[1] !== 'new' ? caseMatch[1] : null;
+    const caseId = getActiveV1CaseId(location.pathname);
 
     const global = [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, hint: 'Overview', run: () => go('/dashboard') },
-      { id: 'investigations', label: 'All investigations', icon: Briefcase, hint: 'Caseload', run: () => go('/investigations') },
-      { id: 'new', label: 'New investigation', icon: Plus, hint: 'Create', run: () => go('/investigations/new') },
+      { id: 'cases', label: 'All cases', icon: Briefcase, hint: 'Caseload', run: () => go('/cases') },
+      ...(canCreate
+        ? [{ id: 'new', label: 'New case', icon: Plus, hint: 'Create', run: () => go('/cases?new=1') }]
+        : []),
       { id: 'settings', label: 'Settings', icon: Settings, hint: 'Preferences', run: () => go('/settings') },
       {
         id: 'theme',
@@ -103,33 +117,22 @@ export function CommandPalette() {
 
     if (!caseId) return global;
 
-    const c = (path, label) => ({
-      id: `case-${path || 'overview'}`,
-      label,
-      icon: Radar,
-      hint: 'Current case',
-      run: () => go(`/investigations/${caseId}${path}`),
-    });
-
     /*
      * Inside a case, the case's own screens come first. The default list is
      * truncated, and an analyst who opened the palette from a case file is far
      * more likely to want a screen in it than the global dashboard.
      */
     return [
-      c('', 'Case overview'),
-      c('/evidence', 'Evidence'),
-      c('/network', 'Network'),
-      c('/timeline', 'Timeline'),
-      c('/analysis', 'Network analysis'),
-      c('/analysis/patterns', 'Suspicious patterns'),
-      c('/analysis/people', 'Key people'),
-      c('/analysis/links', 'Link analysis'),
-      c('/analysis/ask', 'Ask a question'),
-      c('/analysis/system', 'System'),
+      ...v1CaseTabs.map((tab) => ({
+        id: `case-${tab.to || 'overview'}`,
+        label: tab.label,
+        icon: Radar,
+        hint: 'Current case',
+        run: () => go(`/cases/${caseId}/${tab.to}`),
+      })),
       ...global,
     ];
-  }, [location.pathname, isDark, toggle, go, close]);
+  }, [location.pathname, isDark, toggle, go, close, canCreate]);
 
   const term = query.trim();
 
@@ -180,7 +183,7 @@ export function CommandPalette() {
     };
   }, [open]);
 
-  // Debounced search across the mock stores.
+  // Debounced search.
   useEffect(() => {
     if (!open || term.length < 2) {
       setResults(null);
@@ -190,9 +193,9 @@ export function CommandPalette() {
     setBusy(true);
     let active = true;
     const t = setTimeout(() => {
-      investigationService
-        .globalSearch(term)
-        .then((r) => active && (setResults(r), setBusy(false)))
+      searchService
+        .search(term)
+        .then((r) => active && (setResults(groupResults(r)), setBusy(false)))
         .catch(() => active && (setResults(null), setBusy(false)));
     }, 160);
     return () => {
@@ -328,7 +331,7 @@ export function CommandPalette() {
                 <SearchX className="h-5 w-5 text-navy-300" aria-hidden />
                 <p className="mt-2.5 text-[13px] font-medium text-navy-700">No match for “{term}”</p>
                 <p className="mt-0.5 text-[12px] text-navy-400">
-                  Search covers cases, entities, evidence, events, locations and relationships.
+                  Search covers cases, entities, evidence, documents, locations and relationships.
                 </p>
               </div>
             )}

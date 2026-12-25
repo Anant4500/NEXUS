@@ -22,11 +22,7 @@ const TONES = {
   report_generated: 'bg-slate-100 text-navy-500',
 };
 
-/**
- * Dashboard activity feed. Items are mock UI events served by
- * investigationService.getRecentActivity() — in production they come from
- * the backend event bus. `hideCase` omits the case chip (case-scoped use).
- */
+/** Recent activity across cases. `hideCase` omits the case number. */
 export function ActivityFeed({ items, isLoading, hideCase = false }) {
   const navigate = useNavigate();
 

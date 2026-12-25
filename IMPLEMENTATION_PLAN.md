@@ -122,6 +122,7 @@ Built for a public website from the start:
 ### Step 6: Case workflow and search
 
 - Run analysis whenever the case has accepted data, including on the demo cases.
+- **Suspicious patterns:** look for possible burner phones, money moving in circles, and deposits split to stay under a limit in real cases. The code exists, but it has only ever run on built-in sample data.
 - Allow new uploads and processing after an analysis, and handle a case where everything was rejected.
 - Check search across people, phones, documents and cases, and improve weak results. The crash itself was fixed in step 4.
 
@@ -136,8 +137,10 @@ Built for a public website from the start:
 
 ### Step 8: Remaining screens
 
-- Make the separate Investigations area and network analysis screens open again, clearly labelled **Sample data**.
-- Check every menu item in both development and built mode. The built version is what goes live, and it still has problems to fix: the page's theme script and the map backgrounds are blocked, and the network analysis screens get no data.
+- **Done early:** the separate Investigations section is removed. It was an older copy of Cases that was never connected. Its addresses now open Cases, and the Demo tour walks through a real demo case.
+- Remove the backend's old analysis addresses that no screen uses any more, or keep only what step 6 needs.
+- Send real alerts to the bell in the top bar. It is empty today.
+- Check every menu item in both development and built mode. The built version is what goes live, and it still has problems to fix: the page's theme script and the map backgrounds are blocked.
 
 ### Step 9: Full test
 

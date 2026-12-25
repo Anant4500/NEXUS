@@ -4,7 +4,7 @@ import { AuthShell, FormNotice } from '@/components/layout/AuthShell';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { authService } from '@/services';
+import * as authService from '@/services/authService';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 const EMPTY = { name: '', email: '', password: '', confirm: '' };

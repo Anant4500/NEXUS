@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FormNotice } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { authService } from '@/services';
+import * as authService from '@/services/authService';
 
 const EMPTY = { current: '', next: '', confirm: '' };
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { User, ShieldCheck, SlidersHorizontal, Database, Bell } from 'lucide-react';
+import { User, ShieldCheck, SlidersHorizontal, Bell } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
@@ -8,10 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
 import { useTheme } from '@/context/ThemeContext';
-import { Badge } from '@/components/ui/Badge';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { API_BASE_URL, USE_MOCK_API } from '@/services/api';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { storage } from '@/lib/storage';
 import { cn } from '@/lib/utils';
@@ -78,7 +76,6 @@ export function SettingsPage() {
           { id: 'security', label: 'Security', icon: ShieldCheck },
           { id: 'notifications', label: 'Notifications', icon: Bell },
           { id: 'preferences', label: 'Interface', icon: SlidersHorizontal },
-          { id: 'data', label: 'Data Preferences', icon: Database },
         ]}
       />
 
@@ -168,7 +165,7 @@ export function SettingsPage() {
                 onChange={(e) => setPrefs({ ...prefs, defaultLanding: e.target.value })}
                 options={[
                   { value: '/dashboard', label: 'Dashboard' },
-                  { value: '/investigations', label: 'Investigations' },
+                  { value: '/cases', label: 'Cases' },
                 ]}
               />
               <Select
@@ -197,35 +194,6 @@ export function SettingsPage() {
           </CardBody>
         </Card>
         </div>
-      )}
-
-      {tab === 'data' && (
-        <Card className="max-w-2xl">
-          <CardHeader title="Data Preferences" subtitle="How this build gets its data." />
-          <CardBody className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 p-3.5">
-              <span className="text-[13px] font-medium text-navy-700">Current mode</span>
-              <Badge variant={USE_MOCK_API ? 'warning' : 'success'} dot>
-                {USE_MOCK_API ? 'Mock data' : 'Live API'}
-              </Badge>
-              <span className="ml-auto font-mono text-[12px] text-navy-400">{API_BASE_URL}</span>
-            </div>
-            <div className="text-[13px] leading-relaxed text-navy-500">
-              <p>
-                All screens read through the service layer (<code className="rounded bg-slate-100 px-1 font-mono text-[12px]">src/services</code>
-                ). In mock mode the services resolve fictional data with simulated latency; in API mode they call the REST backend
-                through a shared Axios client with normalised errors.
-              </p>
-              <p className="mt-2">To switch once the backend exists:</p>
-              <pre className="mt-2 overflow-x-auto rounded-lg bg-navy-900 p-3.5 font-mono text-[12px] leading-relaxed text-teal-200">
-{`# .env
-VITE_API_BASE_URL=https://api.example.gov.in/v1
-VITE_USE_MOCK_API=false`}
-              </pre>
-              <p className="mt-2 text-navy-400">No UI code changes are required — endpoints map 1:1 to the service functions.</p>
-            </div>
-          </CardBody>
-        </Card>
       )}
     </div>
   );

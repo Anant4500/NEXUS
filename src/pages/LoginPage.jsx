@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { authService } from '@/services';
+import * as authService from '@/services/authService';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export function LoginPage() {

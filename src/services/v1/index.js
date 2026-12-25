@@ -5,5 +5,6 @@ export * as documentService from './documentService';
 export * as graphService from './graphService';
 export * as investigationService from './investigationService';
 export * as analysisService from './analysisService';
+export * as searchService from './searchService';
 export * as userService from './userService';
 export * as teamService from './teamService';

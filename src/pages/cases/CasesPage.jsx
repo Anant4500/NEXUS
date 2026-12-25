@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FolderKanban, Plus, ServerOff } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import { DataTable } from '@/components/tables/DataTable';
 import { StatusBadge, PriorityBadge } from '@/components/cases/StatusBadge';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService, V1Error } from '@/services/v1';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { formatDateTime } from '@/lib/utils';
 
@@ -101,15 +102,15 @@ function NewCaseModal({ onClose, onCreated }) {
   );
 }
 
-/**
- * Case registry — the live list of case files served by the platform API.
- * Distinct from the analysis "Investigations" screen, which is fed by the
- * demonstration pipeline.
- */
+/** The cases the signed-in user can open. `?new=1` opens the new-case form. */
 export function CasesPage() {
   const navigate = useNavigate();
   const { data: cases, error, loading, reload } = useCnaResource(() => caseService.listCases(), []);
-  const [creating, setCreating] = useState(false);
+  const { user } = useAuth();
+  const canCreate = user?.role !== 'ANALYST';
+  const [params, setParams] = useSearchParams();
+  const creating = canCreate && params.get('new') === '1';
+  const setCreating = (open) => setParams(open ? { new: '1' } : {}, { replace: true });
 
   const columns = useMemo(
     () => [
@@ -194,9 +195,11 @@ export function CasesPage() {
         title="Cases"
         description="The cases you can work on. Open one for its evidence, entities, timeline and network."
         actions={
-          <Button icon={Plus} onClick={() => setCreating(true)}>
-            New case
-          </Button>
+          canCreate && (
+            <Button icon={Plus} onClick={() => setCreating(true)}>
+              New case
+            </Button>
+          )
         }
       />
 
@@ -212,19 +215,18 @@ export function CasesPage() {
         emptyTitle="No cases yet"
         emptyDescription="Create the first case file to start building a network."
         emptyAction={
-          <Button icon={Plus} onClick={() => setCreating(true)}>
-            New case
-          </Button>
+          canCreate && (
+            <Button icon={Plus} onClick={() => setCreating(true)}>
+              New case
+            </Button>
+          )
         }
       />
 
       {creating && (
         <NewCaseModal
           onClose={() => setCreating(false)}
-          onCreated={(c) => {
-            setCreating(false);
-            navigate(`/cases/${c.id}`);
-          }}
+          onCreated={(c) => navigate(`/cases/${c.id}`, { replace: true })}
         />
       )}
     </div>

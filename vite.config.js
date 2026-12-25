@@ -22,14 +22,6 @@ export default defineConfig({
         target: process.env.VITE_CNA_TARGET || 'http://127.0.0.1:8001',
         changeOrigin: true,
       },
-      // Criminal-network-analysis backend (FastAPI, see backend/).
-      // Namespaced away from `/api` so it can never collide with the
-      // platform REST surface.
-      '/cna-api': {
-        target: process.env.VITE_CNA_TARGET || 'http://127.0.0.1:8001',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/cna-api/, '/api'),
-      },
     },
   },
   build: {
@@ -38,7 +30,6 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-graph': ['reactflow', 'd3-force'],
-          'vendor-charts': ['recharts'],
           'vendor-map': ['leaflet', 'react-leaflet'],
         },
       },

@@ -15,8 +15,8 @@ export function NotFoundPage() {
         <Link to="/dashboard" className={buttonClasses('primary', 'md')}>
           Go to dashboard
         </Link>
-        <Link to="/investigations" className={buttonClasses('outline', 'md')}>
-          Browse investigations
+        <Link to="/cases" className={buttonClasses('outline', 'md')}>
+          Browse cases
         </Link>
       </div>
     </div>

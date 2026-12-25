@@ -66,6 +66,9 @@ const { CaseHypothesesPage, CaseContradictionsPage, CaseGapsPage } = await load(
 const { CaseSimulationPage } = await load('/src/pages/cases/CaseSimulationPage.jsx');
 const { CopilotPage } = await load('/src/pages/cases/CopilotPage.jsx');
 const { LoginPage } = await load('/src/pages/LoginPage.jsx');
+const { DashboardPage } = await load('/src/pages/DashboardPage.jsx');
+const { SettingsPage } = await load('/src/pages/settings/SettingsPage.jsx');
+const { NotFoundPage } = await load('/src/pages/NotFoundPage.jsx');
 const { InvestigationIntelligencePage } = await load('/src/pages/cases/InvestigationIntelligencePage.jsx');
 const {
   InvestigationStatusPanel, StatusBody, PanelBody,
@@ -271,6 +274,9 @@ const wrap = (node) =>
 
 const cases = [
   ['LoginPage (public)', h(AuthProvider, null, h(wrap, h(LoginPage)))],
+  ['DashboardPage (loading branch)', h(wrap, h(DashboardPage))],
+  ['SettingsPage', h(wrap, h(SettingsPage))],
+  ['NotFoundPage', h(wrap, h(NotFoundPage))],
   ['Sidebar (nav shell)', h(wrap, h(Sidebar, { collapsed: false, onToggleCollapse: () => {}, mobileOpen: false, onCloseMobile: () => {} }))],
   ['Topbar (breadcrumb shell)', h(wrap, h(Topbar, { onMenu: () => {} }))],
   ['CasesPage (loading branch — no effects under SSR)', h(wrap, h(CasesPage))],

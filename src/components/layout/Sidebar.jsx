@@ -1,14 +1,12 @@
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { X, LogOut, Settings, Plus, ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import { X, LogOut, Settings, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/ui/Logo';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/Button';
-import { mainNav, getActiveCaseId } from '@/lib/navigation';
+import { mainNav } from '@/lib/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { investigationService } from '@/services';
-import { useEffect, useState } from 'react';
 
 /**
  * A single primary destination.
@@ -58,70 +56,8 @@ function NavItem({ to, label, icon: Icon, end, collapsed, onClick }) {
   );
 }
 
-/**
- * The case currently open, shown as context rather than as a second menu.
- *
- * The previous sidebar repeated every case tab here, so the same eight links
- * existed in two places at once. The tabs inside the case file already do that
- * job; this only answers "which case am I in", and gets out of the way.
- */
-function CaseContext({ caseId, collapsed, onNavigate }) {
-  const [record, setRecord] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    investigationService
-      .getById(caseId)
-      .then((r) => active && setRecord(r))
-      .catch(() => active && setRecord(null));
-    return () => {
-      active = false;
-    };
-  }, [caseId]);
-
-  if (collapsed) {
-    return (
-      <div className="hidden justify-center px-3 pt-3 lg:flex">
-        <Tooltip label={record?.title || 'Open case'} side="right">
-          <Link
-            to={`/investigations/${caseId}`}
-            onClick={onNavigate}
-            className="figure flex h-8 w-8 items-center justify-center rounded-md border border-line text-[10px] font-semibold text-navy-600 transition-colors hover:border-line-strong hover:text-navy-900"
-          >
-            {record?.code?.split('-').pop() || '··'}
-          </Link>
-        </Tooltip>
-      </div>
-    );
-  }
-
-  return (
-    <div className="px-3 pt-4">
-      <p className="label-micro px-1 pb-1.5">Open case</p>
-      <Link
-        to={`/investigations/${caseId}`}
-        onClick={onNavigate}
-        className="group block rounded-md border border-line bg-slate-50 px-3 py-2.5 transition-colors hover:border-line-strong"
-      >
-        <span className="flex items-center justify-between gap-2">
-          <span className="figure text-[11px] text-navy-400">{record?.code || '—'}</span>
-          <ArrowUpRight
-            className="h-3 w-3 shrink-0 text-navy-300 transition-colors group-hover:text-navy-600"
-            aria-hidden
-          />
-        </span>
-        <span className="mt-1 block truncate text-[12.5px] font-medium leading-snug text-navy-800">
-          {record?.title || 'Loading…'}
-        </span>
-      </Link>
-    </div>
-  );
-}
-
 function SidebarBody({ collapsed, onNavigate }) {
   const { user, logout } = useAuth();
-  const location = useLocation();
-  const caseId = getActiveCaseId(location.pathname);
 
   return (
     <div className="flex h-full flex-col">
@@ -134,31 +70,31 @@ function SidebarBody({ collapsed, onNavigate }) {
             ))}
         </div>
 
-        {/* Creating a case is the one action that belongs in primary nav. */}
-        <div className="mt-2">
-          {collapsed ? (
-            <Tooltip label="New investigation" side="right" className="w-full">
-              <NavLink
-                to="/investigations/new"
+        {/* Creating a case is the one action that belongs in primary nav. Analysts only read. */}
+        {user?.role !== 'ANALYST' && (
+          <div className="mt-2">
+            {collapsed ? (
+              <Tooltip label="New case" side="right" className="w-full">
+                <Link
+                  to="/cases?new=1"
+                  onClick={onNavigate}
+                  className="hidden w-full justify-center rounded-md border border-dashed border-line-strong py-2 text-navy-400 transition-colors hover:border-navy-400 hover:text-navy-800 lg:flex"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                </Link>
+              </Tooltip>
+            ) : (
+              <Link
+                to="/cases?new=1"
                 onClick={onNavigate}
-                className="hidden w-full justify-center rounded-md border border-dashed border-line-strong py-2 text-navy-400 transition-colors hover:border-navy-400 hover:text-navy-800 lg:flex"
+                className="flex items-center gap-3 rounded-md border border-dashed border-line-strong px-3 py-2 text-[13px] font-medium text-navy-400 transition-colors hover:border-navy-400 hover:text-navy-800"
               >
-                <Plus className="h-4 w-4" aria-hidden />
-              </NavLink>
-            </Tooltip>
-          ) : (
-            <NavLink
-              to="/investigations/new"
-              onClick={onNavigate}
-              className="flex items-center gap-3 rounded-md border border-dashed border-line-strong px-3 py-2 text-[13px] font-medium text-navy-400 transition-colors hover:border-navy-400 hover:text-navy-800"
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden />
-              New investigation
-            </NavLink>
-          )}
-        </div>
-
-        {caseId && <CaseContext caseId={caseId} collapsed={collapsed} onNavigate={onNavigate} />}
+                <Plus className="h-4 w-4 shrink-0" aria-hidden />
+                New case
+              </Link>
+            )}
+          </div>
+        )}
       </nav>
 
       {/* Account */}

@@ -43,28 +43,6 @@ import { InvestigationIntelligencePage } from '@/pages/cases/InvestigationIntell
 import { CopilotPage } from '@/pages/cases/CopilotPage';
 import { CaseCopilotPage } from '@/pages/cases/CaseCopilotPage';
 import { CaseSnapshotsPage } from '@/pages/cases/CaseSnapshotsPage';
-import { InvestigationsPage } from '@/pages/investigations/InvestigationsPage';
-import { NewInvestigationPage } from '@/pages/investigations/NewInvestigationPage';
-import { InvestigationLayout } from '@/pages/investigations/InvestigationLayout';
-import { OverviewPage } from '@/pages/investigations/OverviewPage';
-import { WorkspacePage } from '@/pages/investigations/WorkspacePage';
-import { EvidencePage } from '@/pages/investigations/EvidencePage';
-import { NetworkPage } from '@/pages/investigations/NetworkPage';
-import { MapPage } from '@/pages/investigations/MapPage';
-import { TimelinePage } from '@/pages/investigations/TimelinePage';
-import { IntelligencePage } from '@/pages/investigations/IntelligencePage';
-import { ReportsPage } from '@/pages/investigations/ReportsPage';
-import { AnalysisLayout } from '@/pages/analysis/AnalysisLayout';
-import { AnalysisOverviewPage } from '@/pages/analysis/AnalysisOverviewPage';
-import { AnalysisGraphPage } from '@/pages/analysis/AnalysisGraphPage';
-import { AnalysisMapPage } from '@/pages/analysis/AnalysisMapPage';
-import { KeyPeoplePage } from '@/pages/analysis/KeyPeoplePage';
-import { PatternsPage } from '@/pages/analysis/PatternsPage';
-import { LinkAnalysisPage } from '@/pages/analysis/LinkAnalysisPage';
-import { PipelinePage } from '@/pages/analysis/PipelinePage';
-import { ConflictsPage } from '@/pages/analysis/ConflictsPage';
-import { AskPage } from '@/pages/analysis/AskPage';
-import { SystemPage } from '@/pages/analysis/SystemPage';
 import { UsersPage } from '@/pages/UsersPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -136,32 +114,8 @@ export default function App() {
                 </Route>
                 <Route path="/copilot" element={<CopilotPage />} />
 
-                <Route path="/investigations" element={<InvestigationsPage />} />
-                <Route path="/investigations/new" element={<NewInvestigationPage />} />
-                <Route path="/investigations/:id" element={<InvestigationLayout />}>
-                  <Route index element={<OverviewPage />} />
-                  <Route path="workspace" element={<WorkspacePage />} />
-                  <Route path="evidence" element={<EvidencePage />} />
-                  <Route path="network" element={<NetworkPage />} />
-                  <Route path="map" element={<MapPage />} />
-                  <Route path="timeline" element={<TimelinePage />} />
-                  <Route path="intelligence" element={<IntelligencePage />} />
-                  <Route path="reports" element={<ReportsPage />} />
-
-                  {/* Criminal-network-analysis surfaces, served by backend/. */}
-                  <Route path="analysis" element={<AnalysisLayout />}>
-                    <Route index element={<AnalysisOverviewPage />} />
-                    <Route path="graph" element={<AnalysisGraphPage />} />
-                  <Route path="map" element={<AnalysisMapPage />} />
-                    <Route path="people" element={<KeyPeoplePage />} />
-                    <Route path="patterns" element={<PatternsPage />} />
-                    <Route path="conflicts" element={<ConflictsPage />} />
-                    <Route path="links" element={<LinkAnalysisPage />} />
-                    <Route path="pipeline" element={<PipelinePage />} />
-                    <Route path="ask" element={<AskPage />} />
-                    <Route path="system" element={<SystemPage />} />
-                  </Route>
-                </Route>
+                {/* Old addresses: investigations are cases. */}
+                <Route path="/investigations/*" element={<Navigate to="/cases" replace />} />
                 <Route
                   path="/users"
                   element={
