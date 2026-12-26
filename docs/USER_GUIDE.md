@@ -19,7 +19,7 @@ All names, numbers and cases in the pictures are invented.
 
 ## 1. Signing in
 
-Sign in with your e-mail address and password.
+Choose *Sign in* on the home page, and enter your e-mail address and password.
 
 - **No account yet?** Choose *Request access* on the sign-in page. An administrator has to approve it first. An administrator can also create the account for you.
 - **You got a temporary password?** NEXUS asks you to choose your own the first time. It needs at least 10 characters.

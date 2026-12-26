@@ -4,6 +4,8 @@ A shared workspace for criminal investigations. Several investigators open one c
 
 Started as a college team project. I've developed it on my own since December 2026.
 
+![The home page of NEXUS](docs/images/home.jpg)
+
 ![A case in NEXUS](docs/images/overview.jpg)
 
 > **All people, numbers and cases in this project are invented,** and it should stay that way for now. NEXUS runs on your own computer today. Do not put real case data into it before it has gone live properly (step 11 of the [plan](IMPLEMENTATION_PLAN.md), and [Safeguards](docs/SAFEGUARDS.md)).
@@ -17,7 +19,7 @@ You need [Python](https://www.python.org/downloads/) 3.10 or newer and [Node.js]
 | **Windows** | Double-click `start.bat` |
 | **Linux, macOS** | `./start.sh` |
 
-The first start installs what is missing and takes a few minutes. Then the browser opens at **http://localhost:5173**. Keep the black window open while you use NEXUS, and close it to stop.
+The first start installs what is missing and takes a few minutes. Then the browser opens the home page at **http://localhost:5173**; choose *Sign in* there. Keep the black window open while you use NEXUS, and close it to stop.
 
 **Signing in.** The first start creates three demo users with random passwords. They are written to `backend/local_data/demo-logins.txt` on your computer and are not part of this project's files. More on accounts: [Setup](docs/SETUP.md#accounts).
 

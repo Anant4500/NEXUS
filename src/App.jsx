@@ -18,6 +18,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ProtectedRoute, PublicOnlyRoute, RoleRoute } from '@/router/guards';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { HomePage } from '@/pages/home/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
 import { SignupPage } from '@/pages/SignupPage';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -68,6 +69,14 @@ export default function App() {
             <Routes>
               {/* Public */}
               <Route
+                path="/"
+                element={
+                  <PublicOnlyRoute>
+                    <HomePage />
+                  </PublicOnlyRoute>
+                }
+              />
+              <Route
                 path="/login"
                 element={
                   <PublicOnlyRoute>
@@ -92,7 +101,6 @@ export default function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
 
                 {/* Live case area — served by the platform API (backend/) */}

@@ -18,7 +18,7 @@ export function ProtectedRoute({ children }) {
   return children;
 }
 
-/** Keeps authenticated users away from /login. */
+/** The home page and the sign-in pages. Whoever is signed in goes on to the workspace. */
 export function PublicOnlyRoute({ children }) {
   const { isAuthenticated, initializing } = useAuth();
   const location = useLocation();

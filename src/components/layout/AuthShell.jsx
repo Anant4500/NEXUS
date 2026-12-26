@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -46,7 +47,9 @@ export function AuthShell({ title, description, children }) {
           <rect width="100%" height="100%" fill="url(#nexus-net)" />
         </svg>
 
-        <Logo withTagline className="relative" />
+        <Link to="/" aria-label="NEXUS, to the home page" className="relative w-fit">
+          <Logo withTagline />
+        </Link>
 
         <div className="relative max-w-lg">
           <h1 className="font-display text-[40px] leading-[1.08] tracking-[-0.015em] text-navy-900 xl:text-[46px]">
@@ -74,9 +77,9 @@ export function AuthShell({ title, description, children }) {
       {/* ── Form panel ──────────────────────────────────────────────────── */}
       <main className="relative z-[1] flex flex-1 flex-col px-6 py-8 sm:px-10">
         <div className="flex items-center justify-between">
-          <div className="lg:hidden">
+          <Link to="/" aria-label="NEXUS, to the home page" className="lg:hidden">
             <Logo />
-          </div>
+          </Link>
           <ThemeToggle className="ml-auto" />
         </div>
 

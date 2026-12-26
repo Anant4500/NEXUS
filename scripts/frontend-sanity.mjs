@@ -65,6 +65,7 @@ const { CaseTimelinePage } = await load('/src/pages/cases/CaseTimelinePage.jsx')
 const { CaseHypothesesPage, CaseContradictionsPage, CaseGapsPage } = await load('/src/pages/cases/CaseRecordPages.jsx');
 const { CopilotPage } = await load('/src/pages/cases/CopilotPage.jsx');
 const { LoginPage } = await load('/src/pages/LoginPage.jsx');
+const { HomePage } = await load('/src/pages/home/HomePage.jsx');
 const { DashboardPage } = await load('/src/pages/DashboardPage.jsx');
 const { SettingsPage } = await load('/src/pages/settings/SettingsPage.jsx');
 const { NotFoundPage } = await load('/src/pages/NotFoundPage.jsx');
@@ -277,6 +278,7 @@ const wrap = (node) =>
         h(MemoryRouter, { initialEntries: ['/cases'] }, node))));
 
 const cases = [
+  ['HomePage (public)', h(wrap, h(HomePage))],
   ['LoginPage (public)', h(AuthProvider, null, h(wrap, h(LoginPage)))],
   ['DashboardPage (loading branch)', h(wrap, h(DashboardPage))],
   ['SettingsPage', h(wrap, h(SettingsPage))],
