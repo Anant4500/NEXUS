@@ -14,6 +14,7 @@ import pytest
 
 from app.core.config import Settings
 from app.models import Base
+from app.services import entity_extraction
 from app.services.graph_intelligence import bridge_analysis, graph_builder
 from app.services.investigation_intelligence import (
     claim_contradictions, contradiction_engine, gap_engine, geospatial_engine, hypothesis_engine, pattern_engine,
@@ -99,6 +100,22 @@ def test_the_setup_guide_names_every_setting():
     for name, value in (("SESSION_HOURS", f"{s.session_hours:g}"), ("MAX_UPLOAD_MB", s.max_upload_mb),
                         ("EXTRACTION_MAX_ROWS", s.extraction_max_rows), ("EXTRACTION_MAX_CHARS", s.extraction_max_chars)):
         assert f"| `{name}` | `{value}` |" in text
+
+
+def test_a_fresh_copy_has_all_the_data_the_program_reads():
+    """The names in four languages once lay in data/raw, which is not part of
+    the source code: whoever downloaded NEXUS did not get them."""
+    makes = read("data", "generator.py")
+    reads = set()
+    for folder, _, files in os.walk(os.path.join(ROOT, "backend", "app")):
+        for name in files:
+            if name.endswith(".py"):
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    text = f.read()
+                reads |= set(re.findall(r'(?:join\((?:base|RAW|ROOT, "data"), |_(?:csv|json)\()"(\w+\.(?:json|csv))"', text))
+    assert len(reads) >= 8
+    assert [n for n in sorted(reads) if f'"{n}"' not in makes and not os.path.exists(os.path.join(ROOT, "data", n))] == []
+    assert entity_extraction._load_multilingual_aliases().by_type["person"]
 
 
 def test_there_is_one_version_number():

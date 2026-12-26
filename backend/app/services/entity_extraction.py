@@ -237,7 +237,7 @@ def _norm_name(name: str) -> str:
 class AliasRegistry:
     """canonical name -> {lang: [surface forms]} per entity type.
 
-    Loaded from data/raw/multilingual_aliases.json (SYNTHETIC DEMONSTRATION
+    Loaded from data/multilingual_aliases.json (SYNTHETIC DEMONSTRATION
     DATA). This is data, not logic: the extractor matches a surface form in
     the document and emits the canonical name, keeping the case graph
     language-neutral. Missing file => empty registry, patterns still run.
@@ -248,8 +248,10 @@ class AliasRegistry:
 
 @lru_cache(maxsize=1)
 def _load_multilingual_aliases() -> AliasRegistry:
+    # not in data/raw: that folder is made anew by data/generator.py and is
+    # not part of the source code
     base = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.dirname(os.path.abspath(__file__))))), "data", "raw")
+        os.path.dirname(os.path.abspath(__file__))))), "data")
     try:
         import json as _json
 

@@ -14,6 +14,7 @@ the database.
 import atexit
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -48,6 +49,11 @@ os.environ["GEMINI_API_KEY"] = ""
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
+
+# The invented sample data is not part of the source code; a fresh copy makes it.
+_DATA = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
+if not os.path.isfile(os.path.join(_DATA, "raw", "firs.json")):
+    subprocess.run([sys.executable, os.path.join(_DATA, "generator.py")], check=True, capture_output=True)
 
 from app.graph.build import build_graph                # noqa: E402
 from app.intelligence.contradiction_engine import ContradictionEngine  # noqa: E402

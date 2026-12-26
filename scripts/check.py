@@ -113,6 +113,9 @@ def main() -> int:
     scratch = tempfile.mkdtemp(prefix="nexus-check-")
     os.environ["TMP"] = os.environ["TEMP"] = os.environ["TMPDIR"] = scratch
     print("\nChecking NEXUS. This takes two or three minutes ...\n", flush=True)
+    if not os.path.isfile(os.path.join(ROOT, "data", "raw", "firs.json")):
+        # A fresh copy that was never started has no sample data yet.
+        subprocess.run([sys.executable, os.path.join(ROOT, "data", "generator.py")], check=True, capture_output=True)
     try:
         if at_once == 1:
             bad = web_app() + tests(1) + live()
