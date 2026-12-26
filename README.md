@@ -2,9 +2,11 @@
 
 A shared workspace for criminal investigations. Several investigators open one case, upload their evidence files, and see how the people, phones, accounts, vehicles and places in them are connected.
 
+Started as a college team project. I've developed it on my own since December 2026.
+
 ![A case in NEXUS](docs/images/overview.jpg)
 
-> **Made-up data only, for now.** NEXUS runs on your own computer today. Do not put real case data into it before it has gone live properly (step 11 of the [plan](IMPLEMENTATION_PLAN.md), and [Safeguards](docs/SAFEGUARDS.md)).
+> **All people, numbers and cases in this project are invented,** and it should stay that way for now. NEXUS runs on your own computer today. Do not put real case data into it before it has gone live properly (step 11 of the [plan](IMPLEMENTATION_PLAN.md), and [Safeguards](docs/SAFEGUARDS.md)).
 
 ## Start it
 

@@ -203,7 +203,7 @@ Built for a public website from the start:
 - **The [blueprint](Project_Architecture_Blueprint.md)** describes NEXUS as it is today. The old one still had Supabase in it.
 - **The lists of [addresses](docs/API.md) and [tables](docs/DATABASE.md)** are now written by the program itself (`scripts/write_reference.py`).
 - **The documents cannot become wrong unnoticed.** `check.bat` compares their links, settings, limits, lists and version with the program.
-- **Tidied up.** 21 old reports moved to [docs/history](docs/history/README.md); old passwords removed from all files; three old database files taken out of the repository (they are still on this PC); parts of the web app that nothing used, with 45 packages; one version number everywhere, 0.10.0.
+- **Tidied up.** 21 old reports moved to [docs/history](docs/history/README.md); old passwords removed from all files; three old database files taken out of the repository; parts of the web app that nothing used, with 45 packages; one version number everywhere, 0.10.0.
 - **Found while writing it down, and fixed:**
   - **Impossible movements were hardly ever found in long call records.** Only the first ten pairs of records of a phone were compared. Now every record is compared with the next one. For phones, 5 km are allowed for the range of a tower, so that a phone lying between two towers does not seem to jump.
   - The evidence behind a finding showed only internal numbers. It now shows names, links, files and rows.
@@ -212,7 +212,7 @@ Built for a public website from the start:
 
 **Result:** 745 automated tests and 55 live checks pass.
 
-**Known limits:** cases analysed before this step show "Analysis out of date" once, because the rules have changed; run it again. The old database files and passwords can still be found in the earlier versions that Git keeps (see step 11).
+**Known limits:** cases analysed before this step show "Analysis out of date" once, because the rules have changed; run it again.
 
 ### Step 11: Go live
 
@@ -221,7 +221,7 @@ Built for a public website from the start:
 - Turn on HTTPS, production settings and automatic daily backups of the database and the evidence files.
 - Install Tesseract with its language files on the server.
 - **Fix the exact versions of all packages,** so that the live site runs with what was tested.
-- **Before the source code is shown to anybody else:** its earlier versions still contain the old database files, with one real e-mail address, and the old demo passwords. Remove them from the history, or start a new repository from the present state.
+- The source code moved to a new, clean repository on 26 December 2026. The old database files are in none of its versions. Older versions still show a few passwords for local test databases and invented logins; they open nothing.
 - Decide which of the missing protections in [Safeguards](docs/SAFEGUARDS.md#what-is-not-there) are built before going live: above all a second factor, encryption, and a record that shows who opened what and cannot be changed.
 - Leave demo users and demo cases out, and create your real administrator. Today the demo cases are also added to a live installation; that has to be switched off.
 - **Decide about the licence of PyMuPDF**, the part that makes the PDFs and reads scanned PDF pages. It is free under the AGPL, which can oblige you to give NEXUS's source code to its users. Otherwise buy its commercial licence, or replace it.
