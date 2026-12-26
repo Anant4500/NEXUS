@@ -1,0 +1,24 @@
+node_modules
+dist
+dist-ssr
+.env
+.env.local
+.env.*.local
+*.local
+.DS_Store
+npm-debug.log*
+logs
+*.log
+.vite
+
+# Python backend
+venv/
+__pycache__/
+*.pyc
+data/raw/
+data/scans/
+exports/
+# Runtime audit log written by backend/app/auth.py
+audit_log.jsonl
+backend/audit_log.jsonl
+backend/storage/

@@ -1,0 +1,172 @@
+/**
+ * NEXUS design tokens.
+ * ─────────────────────────────────────────────────────────────────────────
+ * The palette, radii and categorical series are ported from the reference
+ * investigator console (`backend/app/static/index.html`, also served at
+ * /legacy), so the React app and the no-build console read as one product
+ * rather than two skins of it.
+ *
+ * Character: a dark-first analytical instrument. A true-black ground, a single
+ * blue accent for interaction, and a categorical series that was validated
+ * against colour-vision deficiency on both grounds. Colour is spent on meaning
+ * — severity, entity type, source system — and never on chrome.
+ *
+ * `tailwind.config.js` maps the palette names the components already use
+ * (`navy`, `slate`, `teal`, `white`) onto these variables, which is why the
+ * whole app themes without those ~1,400 classes being rewritten.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* ── Ground and surfaces ─────────────────────────────────────────────── */
+  --ground: #f7f6f3;
+  --surface: #fffefc;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f2f1ed;
+  --surface-inverse: #151310;
+
+  /* ── Ink: 900 loudest → 50 faintest ─────────────────────────────────── */
+  --ink-950: #000000;
+  --ink-900: #151310;
+  --ink-800: #2e2a24;
+  --ink-700: #4c473e;
+  --ink-600: #6b6558;
+  --ink-500: #8b8577;
+  --ink-400: #a19a89;
+  --ink-300: #b7b09c;
+  --ink-200: #ddd8c9;
+  --ink-100: #e8e4d8;
+  --ink-50: #f0ede4;
+
+  /* ── Rules ───────────────────────────────────────────────────────────── */
+  --line-strong: #cec7b4;
+  --line: #ddd8c9;
+  --line-soft: #e8e4d8;
+
+  /* ── Accent: the single interactive hue ──────────────────────────────── */
+  --accent: #2a78d6;
+  --accent-strong: #1e5da8;
+  --accent-muted: #6da7ec;
+  --accent-surface: rgba(42, 120, 214, 0.1);
+  --accent-line: rgba(42, 120, 214, 0.35);
+  --accent-on: #ffffff;
+
+  /* The primary action follows the accent, as in the reference console. */
+  --action: #2a78d6;
+  --action-hover: #1e5da8;
+  --action-on: #ffffff;
+
+  /* ── Categorical series (s1–s5 in the reference) ─────────────────────── */
+  --data-sky: #2a78d6;
+  --data-sky-soft: rgba(42, 120, 214, 0.12);
+  --data-violet: #eb6834;
+  --data-violet-soft: rgba(235, 104, 52, 0.13);
+  --data-emerald: #1baf7a;
+  --data-emerald-soft: rgba(27, 175, 122, 0.13);
+  --data-teal: #1baf7a;
+  --data-teal-soft: rgba(27, 175, 122, 0.13);
+  --data-amber: #eda100;
+  --data-amber-soft: rgba(237, 161, 0, 0.14);
+  --data-rose: #e87ba4;
+  --data-rose-soft: rgba(232, 123, 164, 0.14);
+  --data-neutral: #8b8577;
+  --data-neutral-soft: rgba(139, 133, 119, 0.14);
+
+  /* ── Status roles ────────────────────────────────────────────────────── */
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+
+  /* ── Chart and graph chrome (also read by JS) ────────────────────────── */
+  --viz-grid: #ddd8c9;
+  --viz-axis: #b7b09c;
+  --viz-label: #4c473e;
+  --viz-edge: #b7b09c;
+
+  --shadow-card: 0 1px 0 rgba(21, 19, 16, 0.04);
+  --shadow-raised: 0 1px 0 rgba(21, 19, 16, 0.05), 0 10px 28px -6px rgba(21, 19, 16, 0.14);
+  --shadow-overlay: 0 24px 60px -12px rgba(21, 19, 16, 0.28);
+  --shadow-glow: 0 1px 0 rgba(21, 19, 16, 0.05), 0 8px 22px -8px rgba(42, 120, 214, 0.3);
+
+  --scrim: rgba(21, 19, 16, 0.34);
+  --grain-opacity: 0.3;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /*
+   * The ground stays true black; panels sit on a dark grey above it. The gap
+   * between the two is what separates a panel from the page without needing a
+   * heavy border, and it keeps a wall of cards from reading as one dark mass.
+   */
+  --ground: #000000;
+  --surface: #141416;
+  --surface-raised: #1c1c1f;
+  --surface-sunken: #0c0c0e;
+  --surface-inverse: #f2f0e9;
+
+  /* Ink inverts: 900 stays "loudest", which is now the lightest value. */
+  --ink-950: #ffffff;
+  --ink-900: #f2f0e9;
+  --ink-800: #d9d5c9;
+  --ink-700: #b8b4a6;
+  --ink-600: #999488;
+  --ink-500: #79766b;
+  --ink-400: #64615a;
+  --ink-300: #4d4a45;
+  --ink-200: #34362f;
+  --ink-100: #232522;
+  --ink-50: #1b1d1b;
+
+  --line-strong: #3a3a3e;
+  --line: #282829;
+  --line-soft: #1f1f21;
+
+  --accent: #4d9bf0;
+  --accent-strong: #7ab5f5;
+  --accent-muted: #2a78d6;
+  --accent-surface: rgba(77, 155, 240, 0.14);
+  --accent-line: rgba(77, 155, 240, 0.34);
+  --accent-on: #06121f;
+
+  --action: #4d9bf0;
+  --action-hover: #7ab5f5;
+  --action-on: #06121f;
+
+  --data-sky: #3987e5;
+  --data-sky-soft: rgba(57, 135, 229, 0.16);
+  --data-violet: #d95926;
+  --data-violet-soft: rgba(217, 89, 38, 0.16);
+  --data-emerald: #199e70;
+  --data-emerald-soft: rgba(25, 158, 112, 0.16);
+  --data-teal: #199e70;
+  --data-teal-soft: rgba(25, 158, 112, 0.16);
+  --data-amber: #c98500;
+  --data-amber-soft: rgba(201, 133, 0, 0.18);
+  --data-rose: #d55181;
+  --data-rose-soft: rgba(213, 81, 129, 0.18);
+  --data-neutral: #79766b;
+  --data-neutral-soft: rgba(121, 118, 107, 0.18);
+
+  --good: #2fb62f;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #e05252;
+
+  --viz-grid: #232522;
+  --viz-axis: #4d4a45;
+  --viz-label: #b8b4a6;
+  --viz-edge: #4d4a45;
+
+  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.5);
+  --shadow-raised: 0 1px 0 rgba(0, 0, 0, 0.5), 0 10px 28px -6px rgba(0, 0, 0, 0.55);
+  --shadow-overlay: 0 24px 60px -12px rgba(0, 0, 0, 0.72);
+  --shadow-glow: 0 1px 0 rgba(0, 0, 0, 0.5), 0 8px 22px -8px rgba(77, 155, 240, 0.4);
+
+  --scrim: rgba(0, 0, 0, 0.68);
+  --grain-opacity: 0.45;
+}
