@@ -1,8 +1,6 @@
 """Copilot intents + deterministic question parser.
 
-This upgrades the existing NLQ layer (``app/nlq.py``) into a case-scoped
-copilot. It keeps the same contract and spirit as ``QueryParser`` — an
-intent-based, deterministic parser that always returns an
+An intent-based, deterministic parser that always returns an
 ``interpretation`` (a plain restatement of what it understood) so a wrong
 reading is visible instead of silently producing a confident wrong answer —
 but it resolves names against the *case's* confirmed entities (any script)

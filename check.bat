@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to check the whole of NEXUS. Takes a minute or two.
+rem Double-click to check the whole of NEXUS. Takes two or three minutes.
 title NEXUS check
 cd /d "%~dp0"
 set "PY=python"

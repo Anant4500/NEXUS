@@ -1,28 +1,52 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, FileText, Link2, User } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { investigationService } from '@/services/v1';
+import { words } from '@/lib/utils';
 
-function ChainList({ icon: Icon, title, rows, emptyNote }) {
+/** "50100... —TRANSFERRED_TO— 50100... (from x.csv): 1 transfer; row 2" -> "row 2" */
+function whereInFile(description) {
+  return description?.match(/(?:rows?|lines?|page|sheet) [\d][^;]*$/i)?.[0] || '';
+}
+
+const ROWS = {
+  entities: (e) => ({ label: e.canonical_name, detail: words(e.entity_type) }),
+  relationships: (r) => ({
+    label: `${r.source?.canonical_name || '?'} ${words(r.relationship_type)} ${r.target?.canonical_name || '?'}`,
+    detail: r.provenance?.snippet,
+  }),
+  evidence: (v) => ({
+    label: v.document || words(v.evidence_type),
+    to: v.document_id,
+    detail: whereInFile(v.description),
+  }),
+};
+
+function ChainList({ icon: Icon, kind, rows, emptyNote, caseId }) {
   if (!rows || rows.length === 0) {
-    return (
-      <li className="px-3 py-2 text-[11.5px] italic text-navy-400">
-        {emptyNote || 'None linked.'}
-      </li>
-    );
+    return <p className="px-3 py-2 text-[11.5px] italic text-navy-400">{emptyNote}</p>;
   }
   return (
     <ul className="divide-y divide-line-soft">
-      {rows.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5">
-          <Icon className="h-3.5 w-3.5 shrink-0 text-navy-300" aria-hidden />
-          <span className="figure text-[10.5px] text-navy-300">{r.id}</span>
-          <span className="text-[12px] font-medium text-navy-700">{r.label}</span>
-          {r.detail && <span className="text-[11px] text-navy-400">{r.detail}</span>}
-        </li>
-      ))}
+      {rows.map((row) => {
+        const { label, detail, to } = ROWS[kind](row);
+        return (
+          <li key={row.id} className="flex gap-2 px-3 py-1.5">
+            <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy-300" aria-hidden />
+            <span className="min-w-0 break-words text-[12px] text-navy-700">
+              {to ? (
+                <Link to={`/cases/${caseId}/documents/${to}`} className="font-medium hover:underline">{label}</Link>
+              ) : (
+                <span className="font-medium">{label}</span>
+              )}
+              {detail && <span className="block text-[11px] text-navy-400">{detail}</span>}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -68,43 +92,44 @@ export function FindingEvidenceChain({ caseId, findingId, open }) {
         {complete
           ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
           : <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden />}
-        <span className="text-[11.5px] font-medium text-navy-600">Evidence chain</span>
+        <span className="text-[11.5px] font-medium text-navy-600">The evidence behind it</span>
         <Badge variant={complete ? 'success' : 'warning'}>
           {complete ? 'complete' : 'incomplete'}
         </Badge>
-        <span className="ml-auto font-mono text-[10px] text-navy-300">
-          computed at {String(data.current_graph_version || '').slice(0, 12)}…
-        </span>
       </div>
       <div className="grid gap-3 px-3 py-2 md:grid-cols-3">
         <div>
           <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-navy-400">
-            Entities ({chain.entities?.length || 0})
+            Who and what ({chain.entities?.length || 0})
           </p>
           <ChainList
             icon={User}
+            kind="entities"
             rows={chain.entities}
-            emptyNote="No confirmed entities are linked to this finding."
+            emptyNote="No accepted item is linked to this finding."
           />
         </div>
         <div>
           <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-navy-400">
-            Relationships ({chain.relationships?.length || 0})
+            Links ({chain.relationships?.length || 0})
           </p>
           <ChainList
             icon={Link2}
+            kind="relationships"
             rows={chain.relationships}
-            emptyNote="No confirmed relationships are linked to this finding."
+            emptyNote="No accepted link belongs to this finding."
           />
         </div>
         <div>
           <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-navy-400">
-            Evidence ({chain.evidence?.length || 0})
+            Where it says so ({chain.evidence?.length || 0})
           </p>
           <ChainList
             icon={FileText}
+            kind="evidence"
+            caseId={caseId}
             rows={chain.evidence}
-            emptyNote="No confirmed evidence is linked to this finding."
+            emptyNote="No single record stands for this finding."
           />
         </div>
       </div>

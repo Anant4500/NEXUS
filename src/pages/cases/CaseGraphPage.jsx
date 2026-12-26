@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { foundBy, words } from '@/lib/utils';
+import { foundBy, many, words } from '@/lib/utils';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Network, Sparkles, X, Search, FileSearch, FileText, User, Clock, MapPin, ZoomIn, ZoomOut } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -29,6 +29,14 @@ const ENTITY_TYPE_LABEL = {
   case_reference: 'Case ref',
   other: 'Other',
 };
+
+/** What files say about an item, without marks NEXUS makes for itself. */
+function recorded(entity) {
+  const own = ['extracted', 'synthetic', 'aliases'];
+  return Object.entries(entity.metadata || {}).filter(
+    ([key, value]) => !own.includes(key) && ['string', 'number'].includes(typeof value)
+  );
+}
 
 /**
  * Case network — the case's entities and typed relationships, rendered with
@@ -328,7 +336,7 @@ export function CaseGraphPage() {
         <Card>
           <CardHeader
             title="Entity"
-            subtitle={selectedEntity ? 'Selected' : 'Select a node'}
+            subtitle={selectedEntity ? 'Selected' : 'Nothing selected'}
             actions={selectedEntity && (
               <Button variant="ghost" size="iconSm" icon={X} onClick={() => setSelected(null)} />
             )}
@@ -338,23 +346,23 @@ export function CaseGraphPage() {
               <div>
                 <p className="text-[14px] font-semibold text-navy-900">{selectedEntity.canonical_name}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Badge variant="teal">{ENTITY_TYPE_LABEL[selectedEntity.type] || selectedEntity.type}</Badge>
-                  <Badge variant="neutral">{degree[selectedEntity.id] || 0} links</Badge>
+                  <Badge variant="teal">{ENTITY_TYPE_LABEL[selectedEntity.entity_type] || words(selectedEntity.entity_type)}</Badge>
+                  <Badge variant="neutral">{many(degree[selectedEntity.id] || 0, 'link')}</Badge>
                   {nodeEvidence[selectedEntity.id] != null && (
-                    <Badge variant="info">{nodeEvidence[selectedEntity.id]} evidence</Badge>
+                    <Badge variant="info">{many(nodeEvidence[selectedEntity.id], 'record')}</Badge>
                   )}
                 </div>
               </div>
               {(selectedEntity.meta?.aliases || selectedEntity.aliases || []).length ? (
                 <div>
-                  <p className="label-micro">Aliases</p>
+                  <p className="label-micro">Also written as</p>
                   <p className="mt-1 text-[12.5px] text-navy-600">
                     {(selectedEntity.meta?.aliases || selectedEntity.aliases).join(', ')}
                   </p>
                 </div>
               ) : null}
               <div>
-                <p className="label-micro">Relationships</p>
+                <p className="label-micro">Links</p>
                 <ul className="mt-1.5 space-y-1.5">
                   {entityEdges.map((r) => {
                     const outgoing = r.source_entity_id === selectedEntity.id;
@@ -374,7 +382,7 @@ export function CaseGraphPage() {
                       </li>
                     );
                   })}
-                  {!entityEdges.length && <li className="text-[12px] text-navy-400">No typed relationships yet.</li>}
+                  {!entityEdges.length && <li className="text-[12px] text-navy-400">No links yet.</li>}
                 </ul>
               </div>
               {/* cross-page context: the graph is never detached from the record */}
@@ -396,43 +404,48 @@ export function CaseGraphPage() {
                   Profile
                 </Button>
                 <Button variant="outline" size="sm" icon={ZoomIn} onClick={() => expandHops(1)}>
-                  1-hop
+                  Neighbours
                 </Button>
                 <Button variant="outline" size="sm" icon={ZoomOut} onClick={() => expandHops(2)}>
-                  2-hop
+                  2 steps
                 </Button>
               </div>
-              {selectedEntity.metadata && Object.keys(selectedEntity.metadata).length > 0 && (
+              {recorded(selectedEntity).length > 0 && (
                 <div>
                   <p className="label-micro">Recorded details</p>
-                  <pre className="mt-1.5 max-h-44 overflow-auto rounded border border-line bg-slate-50 p-2 text-[11px] leading-relaxed text-navy-600">
-                    {JSON.stringify(selectedEntity.metadata, null, 2)}
-                  </pre>
+                  <dl className="mt-1.5 space-y-0.5 text-[12px] text-navy-600">
+                    {recorded(selectedEntity).map(([key, value]) => (
+                      <div key={key} className="flex justify-between gap-3">
+                        <dt className="text-navy-400">{words(key)}</dt>
+                        <dd className="text-right">{String(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               )}
               {metricsById[selectedEntity.id] && (
                 <div>
-                  <p className="label-micro">Network intelligence</p>
-                  <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px] text-navy-600">
-                    <span>Degree <span className="figure text-navy-800">{metricsById[selectedEntity.id].degree}</span></span>
-                    <span>Weighted degree <span className="figure text-navy-800">{metricsById[selectedEntity.id].weighted_degree}</span></span>
-                    <span>Betweenness <span className="figure text-navy-800">{metricsById[selectedEntity.id].betweenness.toFixed(3)}</span></span>
-                    <span>Group size <span className="figure text-navy-800">{metricsById[selectedEntity.id].component_size}</span></span>
-                    <span>Cases seen in <span className="figure text-navy-800">{metricsById[selectedEntity.id].cross_case_reach}</span></span>
+                  <p className="label-micro">In the network</p>
+                  <ul className="mt-1.5 space-y-1 text-[12px] text-navy-600">
+                    <li>In a group of {many(metricsById[selectedEntity.id].component_size, 'connected item')}</li>
+                    <li>
+                      On {Math.round(metricsById[selectedEntity.id].betweenness * 100)}% of the shortest ways
+                      between two others
+                    </li>
                     {metricsById[selectedEntity.id].is_articulation_point && (
-                      <span className="flex items-center"><Badge variant="warning">articulation point</Badge></span>
+                      <li>Without it, the group would fall apart</li>
                     )}
-                  </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-navy-400">
-                    Computed from confirmed data; evidence-weighted values are analytical context, not proof.
-                  </p>
+                    {metricsById[selectedEntity.id].cross_case_reach > 1 && (
+                      <li>Also in {many(metricsById[selectedEntity.id].cross_case_reach - 1, 'other case')}</li>
+                    )}
+                  </ul>
                 </div>
               )}
             </div>
           ) : (
             <div className="p-4 pt-1">
               <p className="text-[12.5px] leading-relaxed text-navy-400">
-                Click a node to see its type, aliases, evidence, relationships and how to follow it into the timeline and map.
+                Click an item to see its links, where they come from, and its place in the network.
               </p>
             </div>
           )}
@@ -441,7 +454,7 @@ export function CaseGraphPage() {
         {selectedEdge && (
           <Card>
             <CardHeader
-              title="Relationship"
+              title="Link"
               subtitle={byId[selectedEdge.sourceId]?.canonical_name || '—'}
               actions={<Button variant="ghost" size="iconSm" icon={X} onClick={() => setSelectedEdge(null)} />}
             />

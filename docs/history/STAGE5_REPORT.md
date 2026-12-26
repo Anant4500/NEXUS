@@ -247,6 +247,6 @@ python3 scripts/stage5-live-smoke.py             # 34/34 stage-5 checks
 npm run build && npm run test:frontend-sanity && npm run test:frontend-auth
 ```
 
-Log in with `admin@nexus.local` / `nexus2026` (or
+Log in with `admin@nexus.local` / `(removed)` (or
 `demo-investigator@nexus.local`), open **CASE-DEMO-MULTILING-01**, and use
 its **Copilot** tab — ask in English, मराठी, हिन्दी or اردو.

@@ -152,6 +152,17 @@ def test_uploads_of_two_people_are_two_alerts(shared, client, investigator, inve
         assert titles == ["3 files are ready to review"] * 2
 
 
+def test_the_overview_and_the_review_count_the_same(client, investigator):
+    """An item with an open "is this the same person?" was counted twice."""
+    work = Work(client, investigator, client.post(f"{API}/cases", headers=investigator, json={"title": "Counting"}).json()["id"])
+    work.accept_all(work.upload("On 2026-06-12 18:30, Imran Sheikh was seen at Swargate.\n"))
+    work.upload("Imran Sheikh called 9811122233.\n", "b.txt")
+    queue = work.get(f"/cases/{work.case}/review/queue")
+    waiting = work.get(f"/cases/{work.case}/analysis/status")["pending_review"]
+    assert len(queue["potential_duplicates"]) == 1
+    assert sum(waiting[k] for k in ("entity_candidates", "entity_matches", "relationship_candidates")) == queue["total_pending"] == 3
+
+
 def test_an_open_page_is_one_visit(shared):
     """An open case loads itself again and again."""
     work, _ = shared

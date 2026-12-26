@@ -1,0 +1,4 @@
+# For the automated tests (check.bat)
+-r requirements.txt
+pytest>=8.0
+moto>=5.0                  # stands in for an S3 store

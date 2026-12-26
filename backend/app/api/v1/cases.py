@@ -65,7 +65,7 @@ def create_case(body: CaseCreate, db: Session = Depends(get_db_checked),
     return case_service.list_cases_out(db, only_ids=[case.id])[0]
 
 
-@router.get("/{case_id}", response_model=CaseDetail, summary="Case detail + aggregates")
+@router.get("/{case_id}", response_model=CaseDetail, summary="One case, with its numbers and latest events")
 def get_case(case_id: int, db: Session = Depends(get_db_checked),
              current: CurrentUser = Depends(get_current_user)) -> CaseDetail:
     _require_case(db, case_id, current)
@@ -87,7 +87,8 @@ def _record_view(db: Session, current: CurrentUser, case_id: int) -> None:
 
 # -------------------------------------------------------- case-scoped reads
 
-@router.get("/{case_id}/documents", response_model=list[DocumentOut])
+@router.get("/{case_id}/documents", response_model=list[DocumentOut],
+            summary="The files of a case")
 def case_documents(case_id: int, limit: int | None = LIMIT_QUERY,
                    offset: int | None = OFFSET_QUERY, response: Response = None,
                    db: Session = Depends(get_db_checked),
@@ -101,7 +102,8 @@ def case_documents(case_id: int, limit: int | None = LIMIT_QUERY,
     return apply_pagination(items, limit, offset, response)
 
 
-@router.get("/{case_id}/entities", response_model=list[EntityOut])
+@router.get("/{case_id}/entities", response_model=list[EntityOut],
+            summary="The accepted people, numbers, places and so on")
 def case_entities(case_id: int, limit: int | None = LIMIT_QUERY,
                   offset: int | None = OFFSET_QUERY, response: Response = None,
                   db: Session = Depends(get_db_checked),
@@ -113,7 +115,7 @@ def case_entities(case_id: int, limit: int | None = LIMIT_QUERY,
 
 @router.get("/{case_id}/entities/{entity_id}",
             response_model=EntityProfileOut,
-            summary="One confirmed entity resolved to its full profile")
+            summary="One of them, with everything the case knows about it")
 def case_entity_profile(case_id: int, entity_id: int,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(get_current_user)):
@@ -124,7 +126,7 @@ def case_entity_profile(case_id: int, entity_id: int,
 
 @router.post("/{case_id}/snapshots", response_model=SnapshotOut,
              status_code=201,
-             summary="Capture the case's confirmed state as version N+1")
+             summary="Save the case as it is now as a new version")
 def case_create_snapshot(case_id: int, body: SnapshotCreateIn,
                          db: Session = Depends(get_db_checked),
                          current: CurrentUser = Depends(
@@ -137,7 +139,7 @@ def case_create_snapshot(case_id: int, body: SnapshotCreateIn,
 
 
 @router.get("/{case_id}/snapshots", response_model=SnapshotListOut,
-            summary="All immutable case snapshots (version 1..N)")
+            summary="The saved versions")
 def case_list_snapshots(case_id: int,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(get_current_user)):
@@ -154,7 +156,7 @@ def case_list_snapshots(case_id: int,
 
 
 @router.get("/{case_id}/snapshots/compare",
-            summary="Diff two immutable snapshots (new/removed/changed)")
+            summary="What changed between two versions")
 def case_compare_snapshots(case_id: int, from_seq: int, to_seq: int,
                            db: Session = Depends(get_db_checked),
                            current: CurrentUser = Depends(get_current_user)):
@@ -164,7 +166,7 @@ def case_compare_snapshots(case_id: int, from_seq: int, to_seq: int,
 
 
 @router.get("/{case_id}/snapshots/{snapshot_id}", response_model=SnapshotOut,
-            summary="One immutable snapshot (full payload)")
+            summary="One saved version")
 def case_get_snapshot(case_id: int, snapshot_id: int,
                       db: Session = Depends(get_db_checked),
                       current: CurrentUser = Depends(get_current_user)):
@@ -191,7 +193,8 @@ def _snapshot_fields(db: Session, s, summary: bool = False) -> dict:
     return out
 
 
-@router.get("/{case_id}/relationships", response_model=list[RelationshipOut])
+@router.get("/{case_id}/relationships", response_model=list[RelationshipOut],
+            summary="The accepted links")
 def case_relationships(case_id: int, limit: int | None = LIMIT_QUERY,
                        offset: int | None = OFFSET_QUERY, response: Response = None,
                        db: Session = Depends(get_db_checked),
@@ -201,7 +204,8 @@ def case_relationships(case_id: int, limit: int | None = LIMIT_QUERY,
     return apply_pagination(items, limit, offset, response)
 
 
-@router.get("/{case_id}/evidence")
+@router.get("/{case_id}/evidence",
+            summary="The evidence behind items and links")
 def case_evidence(case_id: int,
                   evidence_type: str | None = None,
                   offset: int | None = None,
@@ -237,7 +241,8 @@ def case_evidence(case_id: int,
             "offset": lo, "limit": hi - lo}
 
 
-@router.get("/{case_id}/timeline", response_model=list[TimelineEventOut])
+@router.get("/{case_id}/timeline", response_model=list[TimelineEventOut],
+            summary="Everything with a date, oldest first")
 def case_timeline(case_id: int,
                   entity_id: int | None = None,
                   event_type: str | None = None,
@@ -276,7 +281,8 @@ def case_timeline(case_id: int,
     return apply_pagination(items, limit, offset, response)
 
 
-@router.get("/{case_id}/locations", response_model=list[LocationOut])
+@router.get("/{case_id}/locations", response_model=list[LocationOut],
+            summary="The places, with coordinates where known")
 def case_locations(case_id: int, limit: int | None = LIMIT_QUERY,
                    offset: int | None = OFFSET_QUERY, response: Response = None,
                    db: Session = Depends(get_db_checked),
@@ -286,7 +292,8 @@ def case_locations(case_id: int, limit: int | None = LIMIT_QUERY,
     return apply_pagination(items, limit, offset, response)
 
 
-@router.get("/{case_id}/hypotheses", response_model=list[HypothesisOut])
+@router.get("/{case_id}/hypotheses", response_model=list[HypothesisOut],
+            summary="Hypotheses written down for a demonstration case")
 def case_hypotheses(case_id: int, limit: int | None = LIMIT_QUERY,
                     offset: int | None = OFFSET_QUERY, response: Response = None,
                     db: Session = Depends(get_db_checked),
@@ -296,7 +303,8 @@ def case_hypotheses(case_id: int, limit: int | None = LIMIT_QUERY,
     return apply_pagination(items, limit, offset, response)
 
 
-@router.get("/{case_id}/contradictions", response_model=list[ContradictionOut])
+@router.get("/{case_id}/contradictions", response_model=list[ContradictionOut],
+            summary="Contradictions written down for a demonstration case")
 def case_contradictions(case_id: int, limit: int | None = LIMIT_QUERY,
                         offset: int | None = OFFSET_QUERY, response: Response = None,
                         db: Session = Depends(get_db_checked),
@@ -306,7 +314,8 @@ def case_contradictions(case_id: int, limit: int | None = LIMIT_QUERY,
     return apply_pagination(items, limit, offset, response)
 
 
-@router.get("/{case_id}/gaps", response_model=list[GapOut])
+@router.get("/{case_id}/gaps", response_model=list[GapOut],
+            summary="Gaps written down for a demonstration case")
 def case_gaps(case_id: int, limit: int | None = LIMIT_QUERY,
               offset: int | None = OFFSET_QUERY, response: Response = None,
               db: Session = Depends(get_db_checked),

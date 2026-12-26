@@ -38,7 +38,7 @@ router = APIRouter(tags=["graph-intelligence"])
 
 
 @router.post("/cases/{case_id}/graph/analyze", response_model=GraphAnalysisOut,
-             summary="Run graph analysis and persist findings")
+             summary="Analyse the network")
 def analyze_case_graph(case_id: int,
                        db: Session = Depends(get_db_checked),
                        current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
@@ -50,7 +50,7 @@ def analyze_case_graph(case_id: int,
 
 
 @router.get("/cases/{case_id}/graph/findings", response_model=GraphFindingsOut,
-            summary="List findings (current run + stale history)")
+            summary="What the network analysis found")
 def graph_findings(case_id: int,
                    include_stale: bool = Query(default=True),
                    db: Session = Depends(get_db_checked),
@@ -64,7 +64,7 @@ def graph_findings(case_id: int,
 
 @router.post("/cases/{case_id}/graph/findings/{finding_id}/review",
              response_model=GraphFindingOut,
-             summary="Mark a finding as reviewed (kept auditable)")
+             summary="Mark a finding as reviewed")
 def review_finding(case_id: int, finding_id: int,
                    body: ReviewDecision | None = None,
                    db: Session = Depends(get_db_checked),
@@ -77,7 +77,7 @@ def review_finding(case_id: int, finding_id: int,
 
 @router.post("/cases/{case_id}/graph/findings/{finding_id}/dismiss",
              response_model=GraphFindingOut,
-             summary="Dismiss a finding (kept auditable, never deleted)")
+             summary="Dismiss a finding (it is kept)")
 def dismiss_finding(case_id: int, finding_id: int,
                     body: ReviewDecision | None = None,
                     db: Session = Depends(get_db_checked),
@@ -89,7 +89,7 @@ def dismiss_finding(case_id: int, finding_id: int,
 
 
 @router.get("/cases/{case_id}/graph/metrics", response_model=GraphMetricsOut,
-            summary="Per-entity graph metrics (confirmed data)")
+            summary="How well connected each item is")
 def graph_metrics(case_id: int,
                   db: Session = Depends(get_db_checked),
                   current: CurrentUser = Depends(get_current_user)):
@@ -101,7 +101,7 @@ def graph_metrics(case_id: int,
 
 
 @router.get("/cases/{case_id}/graph/bridges", response_model=GraphBridgesOut,
-            summary="Bridge entities (articulation + betweenness)")
+            summary="Items that hold parts of the network together")
 def graph_bridges(case_id: int,
                   db: Session = Depends(get_db_checked),
                   current: CurrentUser = Depends(get_current_user)):
@@ -113,7 +113,7 @@ def graph_bridges(case_id: int,
 
 
 @router.get("/cases/{case_id}/graph/clusters", response_model=GraphClustersOut,
-            summary="Network clusters (connected components)")
+            summary="Groups that are connected with each other")
 def graph_clusters(case_id: int,
                    db: Session = Depends(get_db_checked),
                    current: CurrentUser = Depends(get_current_user)):
@@ -125,7 +125,7 @@ def graph_clusters(case_id: int,
 
 
 @router.get("/cases/{case_id}/graph/cross-case", response_model=GraphCrossCaseOut,
-            summary="Cross-case connections (confirmed shared entities)")
+            summary="The same people and numbers in other cases one may see")
 def graph_cross_case(case_id: int,
                      db: Session = Depends(get_db_checked),
                      current: CurrentUser = Depends(get_current_user)):
@@ -137,7 +137,7 @@ def graph_cross_case(case_id: int,
 
 
 @router.get("/cases/{case_id}/graph/paths", response_model=GraphPathsOut,
-            summary="Confirmed paths between two entities")
+            summary="How two items are connected")
 def graph_paths(case_id: int,
                 source_entity_id: int = Query(...),
                 target_entity_id: int = Query(...),

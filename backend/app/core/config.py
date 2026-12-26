@@ -40,7 +40,7 @@ class Settings(BaseSettings):
 
     # -- application -----------------------------------------------------
     app_name: str = "NEXUS"
-    app_version: str = "0.2.0"
+    app_version: str = "0.10.0"          # the same as in package.json
     app_env: str = "development"          # development | staging | production
 
     # -- local data ----------------------------------------------------------

@@ -9,7 +9,7 @@
  * pages that fetch in effects render their loading branch (effects do not
  * run under SSR — that is expected and asserted where it matters).
  *
- * Run: npm run test:frontend-sanity
+ * Run: npm run check:pages
  */
 import { createServer } from 'vite';
 import React from 'react';

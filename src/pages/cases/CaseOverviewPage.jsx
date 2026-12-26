@@ -176,7 +176,7 @@ export function CaseOverviewPage() {
         <StatCard label="Entities" value={counts.entities ?? 0} sub="persons, vehicles, places" to={`/cases/${c.id}/entities`} />
         <StatCard label="Relationships" value={counts.relationships ?? 0} sub="typed links between entities" to={`/cases/${c.id}/relationships`} />
         <StatCard label="Evidence items" value={counts.evidence ?? 0} sub="records tied to documents" to={`/cases/${c.id}/evidence`} />
-        <StatCard label="Findings" value={status?.findings?.current ?? 0} sub={`${counts.contradictions ?? 0} contradictions · ${counts.hypotheses ?? 0} hypotheses`} to={`/cases/${c.id}/investigation`} />
+        <StatCard label="Findings" value={status?.findings?.current ?? 0} sub={`${many(counts.contradictions ?? 0, 'contradiction')} · ${many(counts.hypotheses ?? 0, 'hypothesis', 'hypotheses')}`} to={`/cases/${c.id}/investigation`} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

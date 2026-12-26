@@ -1,10 +1,9 @@
 /**
  * Builds the NEXUS demo case bundle as a PDF.
  *
- * The PDF is a plain, text-layer document on purpose: the ingestion pipeline
- * reads it with pdf.js exactly the way it reads a real case file, so what a
- * demo audience sees on screen is genuinely extracted from this document and
- * not seeded anywhere in the app.
+ * The PDF has real text in it, so NEXUS reads it exactly the way it reads a real
+ * case file: what one sees after uploading it is found in this document and is
+ * not part of the app.
  *
  *   node scripts/generateDemoCase.mjs
  *   → docs/demo/NEXUS_demo_case_missing_person.pdf

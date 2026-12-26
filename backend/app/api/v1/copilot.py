@@ -18,7 +18,7 @@ work for any authenticated user (the case-read floor, same as entities).
 The copilot answers only from CONFIRMED case records, cites every record it
 mentions, computes confidence from retrieved data, and — when an LLM
 provider is configured — only lets the model write prose that is validated
-against the deterministic answer (see ``docs/COPILOT.md``).
+against the deterministic answer (see ``docs/ANALYSIS.md``).
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ router = APIRouter(tags=["copilot"])
 
 # ------------------------------------------------------------------ platform
 @router.get("/copilot", response_model=CopilotStatus,
-            summary="Copilot capability status")
+            summary="What the Copilot can do")
 def copilot_status(_: CurrentUser = Depends(get_current_user)) -> CopilotStatus:
     return CopilotStatus(
         capability="investigator copilot",
@@ -72,7 +72,7 @@ def copilot_status(_: CurrentUser = Depends(get_current_user)) -> CopilotStatus:
 # ------------------------------------------------------------------ case-scoped
 @router.get("/cases/{case_id}/copilot/status",
             response_model=CopilotStatusOut,
-            summary="Provider status (which providers are active, honestly)")
+            summary="Is an AI model used for the wording?")
 def copilot_case_status(case_id: int,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(get_current_user)):
@@ -82,7 +82,7 @@ def copilot_case_status(case_id: int,
 
 @router.get("/cases/{case_id}/copilot/suggestions",
             response_model=CopilotSuggestionsOut,
-            summary="Data-driven suggested questions for this case")
+            summary="Questions that fit this case")
 def copilot_case_suggestions(case_id: int,
                              db: Session = Depends(get_db_checked),
                              current: CurrentUser = Depends(get_current_user)):
@@ -96,8 +96,7 @@ def copilot_case_suggestions(case_id: int,
 
 @router.post("/cases/{case_id}/copilot/ask",
              response_model=CopilotAnswerOut,
-             summary="Ask a natural-language question about the case "
-                     "(INVESTIGATOR+)")
+             summary="Ask a question about the case (INVESTIGATOR+)")
 def copilot_ask(case_id: int,
                 body: CopilotQuestionIn,
                 db: Session = Depends(get_db_checked),
@@ -114,8 +113,7 @@ def copilot_ask(case_id: int,
 
 @router.post("/cases/{case_id}/copilot/impact",
              response_model=CopilotAnswerOut,
-             summary="Simulate removing an evidence record (INVESTIGATOR+; "
-                     "simulation only, no stored data is modified)")
+             summary="What would remain without one piece of evidence (INVESTIGATOR+)")
 def copilot_impact(case_id: int,
                    body: CopilotImpactIn,
                    db: Session = Depends(get_db_checked),
@@ -151,8 +149,7 @@ def copilot_impact(case_id: int,
 
 @router.post("/cases/{case_id}/copilot/nlq/search",
              response_model=CopilotSearchOut,
-             summary="Multilingual search over confirmed records "
-                     "(case-scoped)")
+             summary="Search the accepted records of a case")
 def copilot_nlq_search(case_id: int,
                        body: CopilotSearchIn,
                        db: Session = Depends(get_db_checked),
@@ -170,7 +167,7 @@ def copilot_nlq_search(case_id: int,
 # ------------------------------------------------------- platform search
 @router.get("/cases/{case_id}/search",
             response_model=CopilotSearchOut,
-            summary="Multilingual search over a case's confirmed records")
+            summary="The same, for a link")
 def case_search(case_id: int,
                 q: str = Query(min_length=1, max_length=200),
                 k: int = Query(default=20, ge=1, le=50),

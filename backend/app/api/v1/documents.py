@@ -50,7 +50,7 @@ def _require_case(db: Session, case_id: int, current: CurrentUser):
 # ------------------------------------------------------------------- upload
 
 @router.post("/cases/{case_id}/documents", response_model=DocumentOut,
-             status_code=201, summary="Upload a document (investigators+)")
+             status_code=201, summary="Upload a file (investigators+)")
 def upload_document(case_id: int,
                     background: BackgroundTasks,
                     file: UploadFile = File(...),
@@ -90,7 +90,7 @@ def _detail_fields(db: Session, doc) -> dict:
 
 
 @router.get("/documents/{document_id}", response_model=DocumentDetailOut,
-            summary="Document detail + extraction summary")
+            summary="One file, and how its reading went")
 def document_detail(document_id: int, db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(get_current_user)):
     doc = case_access.require_document_access(db, document_id, current)
@@ -101,7 +101,7 @@ def document_detail(document_id: int, db: Session = Depends(get_db_checked),
 
 
 @router.get("/cases/{case_id}/documents/{document_id}/download",
-            summary="Download / stream original document file")
+            summary="The original file")
 def download_document(case_id: int, document_id: int,
                       db: Session = Depends(get_db_checked),
                       current: CurrentUser = Depends(get_current_user)):
@@ -132,7 +132,7 @@ def download_document(case_id: int, document_id: int,
 
 
 @router.delete("/cases/{case_id}/documents/{document_id}", status_code=204,
-               summary="Delete a document from the case")
+               summary="Delete a file (its uploader, or the lead)")
 def delete_document(case_id: int, document_id: int,
                     db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(
@@ -160,7 +160,7 @@ def delete_document(case_id: int, document_id: int,
 
 
 @router.get("/documents/{document_id}/status", response_model=DocumentStatusOut,
-            summary="Poll processing status")
+            summary="How far the reading is")
 def document_status(document_id: int, db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(get_current_user)):
     doc = case_access.require_document_access(db, document_id, current)
@@ -175,7 +175,7 @@ def document_status(document_id: int, db: Session = Depends(get_db_checked),
 
 
 @router.post("/documents/{document_id}/process", response_model=DocumentStatusOut,
-             status_code=202, summary="Start (or retry) processing")
+             status_code=202, summary="Read the file, or try again")
 def process_document(document_id: int,
                      db: Session = Depends(get_db_checked),
                      current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
@@ -270,7 +270,7 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
 
 
 @router.get("/documents/{document_id}/extraction", response_model=ExtractionOut,
-            summary="Extraction results: candidates, relationships, matches")
+            summary="What was found in the file")
 def extraction(document_id: int, db: Session = Depends(get_db_checked),
                current: CurrentUser = Depends(get_current_user)):
     doc = case_access.require_document_access(db, document_id, current)
@@ -330,7 +330,7 @@ def relationship_rows(document_id: int, rel_id: int,
 # ------------------------------------------------------------------- review
 
 @router.post("/documents/{document_id}/extraction/candidates/{candidate_id}/accept",
-             response_model=EntityCandidateOut, summary="Accept an entity candidate")
+             response_model=EntityCandidateOut, summary="Accept a found item")
 def accept_candidate(document_id: int, candidate_id: int,
                      body: ReviewDecision | None = None,
                      db: Session = Depends(get_db_checked),
@@ -341,7 +341,7 @@ def accept_candidate(document_id: int, candidate_id: int,
 
 
 @router.post("/documents/{document_id}/extraction/candidates/{candidate_id}/reject",
-             response_model=EntityCandidateOut, summary="Reject an entity candidate")
+             response_model=EntityCandidateOut, summary="Reject a found item")
 def reject_candidate(document_id: int, candidate_id: int,
                      body: ReviewDecision | None = None,
                      db: Session = Depends(get_db_checked),
@@ -353,7 +353,7 @@ def reject_candidate(document_id: int, candidate_id: int,
 
 
 @router.post("/documents/{document_id}/extraction/candidates/{candidate_id}/defer",
-             response_model=EntityCandidateOut, summary="Mark a candidate for later review")
+             response_model=EntityCandidateOut, summary="Decide later")
 def defer_candidate(document_id: int, candidate_id: int,
                     db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
@@ -364,7 +364,7 @@ def defer_candidate(document_id: int, candidate_id: int,
 
 @router.post("/documents/{document_id}/extraction/relationships/{rel_id}/accept",
              response_model=RelationshipCandidateOut,
-             summary="Accept a relationship candidate (endpoints must be accepted)")
+             summary="Accept a found link (both ends must be accepted)")
 def accept_relationship(document_id: int, rel_id: int,
                         body: ReviewDecision | None = None,
                         db: Session = Depends(get_db_checked),
@@ -376,7 +376,7 @@ def accept_relationship(document_id: int, rel_id: int,
 
 @router.post("/documents/{document_id}/extraction/relationships/{rel_id}/reject",
              response_model=RelationshipCandidateOut,
-             summary="Reject a relationship candidate")
+             summary="Reject a found link")
 def reject_relationship(document_id: int, rel_id: int,
                         body: ReviewDecision | None = None,
                         db: Session = Depends(get_db_checked),
@@ -389,7 +389,7 @@ def reject_relationship(document_id: int, rel_id: int,
 
 @router.post("/documents/{document_id}/extraction/matches/{match_id}/accept",
              response_model=MatchSuggestionOut,
-             summary="Accept a suggested match (candidate folds into the entity)")
+             summary="Yes, this is the same person or number")
 def accept_match(document_id: int, match_id: int,
                  db: Session = Depends(get_db_checked),
                  current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
@@ -400,7 +400,7 @@ def accept_match(document_id: int, match_id: int,
 
 @router.post("/documents/{document_id}/extraction/matches/{match_id}/reject",
              response_model=MatchSuggestionOut,
-             summary="Reject a suggested match (candidate stays independent)")
+             summary="No, this is somebody or something else")
 def reject_match(document_id: int, match_id: int,
                  db: Session = Depends(get_db_checked),
                  current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):

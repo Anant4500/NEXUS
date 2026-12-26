@@ -88,7 +88,7 @@ in-place, no rebuild. All data remains synthetic demonstration data.
 - Upload size + file-type + magic-byte validation enforced (400s with stable
   error codes).
 - **`.env.example` cleaned**: placeholders only — the shipped dev passwords
-  (`nexus_dev_2026`, `neo4j_dev_2026`, `dev-only-change-me`) are gone; all
+  (`(removed)`, `(removed)`, `(removed)`) are gone; all
   Phase 1 settings documented (worker, storage/S3, OCR, security, logging).
   `backend/.env` (real dev values) is gitignored.
 - Reviewed JWT handling (short-lived, signed, type-checked, role must match

@@ -41,7 +41,7 @@ router = APIRouter(tags=["case-workflow"])
 # ------------------------------------------------------------- processing
 
 @router.post("/cases/{case_id}/process",
-             summary="Queue a case processing job (real per-document work)")
+             summary="Read all waiting files, and retry the failed ones")
 def case_process(case_id: int,
                  background: BackgroundTasks,
                  retry_failed: bool = False,
@@ -64,7 +64,7 @@ def case_process(case_id: int,
 # ------------------------------------------------------------- analysis
 
 @router.post("/cases/{case_id}/analysis/run",
-             summary="Run all intelligence for this case (one call)")
+             summary="Run the whole analysis")
 def analysis_run(case_id: int,
                  db: Session = Depends(get_db_checked),
                  current: CurrentUser = Depends(
@@ -76,7 +76,7 @@ def analysis_run(case_id: int,
 
 
 @router.post("/cases/{case_id}/analysis/recalculate",
-             summary="[RECALCULATE] re-run after the case went STALE")
+             summary="Run it again, only when it is out of date")
 def analysis_recalculate(case_id: int,
                          db: Session = Depends(get_db_checked),
                          current: CurrentUser = Depends(
@@ -90,7 +90,7 @@ def analysis_recalculate(case_id: int,
 # ------------------------------------------------------------- lifecycle
 
 @router.get("/cases/{case_id}/lifecycle",
-            summary="Case lifecycle position (state machine)")
+            summary="Where the case stands")
 def case_lifecycle(case_id: int,
                    db: Session = Depends(get_db_checked),
                    current: CurrentUser = Depends(get_current_user)):
@@ -99,7 +99,7 @@ def case_lifecycle(case_id: int,
 
 
 @router.post("/cases/{case_id}/close", status_code=200,
-             summary="Close the case (terminal state; its lead or SUPERVISOR+)")
+             summary="Close the case for good (its lead or a supervisor)")
 def case_close(case_id: int,
                db: Session = Depends(get_db_checked),
                current: CurrentUser = Depends(
@@ -122,7 +122,7 @@ class ReviewBulkIn(BaseModel):
 
 
 @router.post("/cases/{case_id}/review/bulk",
-             summary="Explicit bulk confirm/reject of SELECTED items only")
+             summary="Accept or reject several items at once")
 def review_bulk(case_id: int,
                 body: ReviewBulkIn,
                 db: Session = Depends(get_db_checked),
@@ -135,7 +135,7 @@ def review_bulk(case_id: int,
 
 
 @router.get("/cases/{case_id}/analysis/status",
-            summary="Real analysis/processing state for this case")
+            summary="Is the analysis up to date, and what is still waiting?")
 def analysis_status(case_id: int,
                     db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(get_current_user)):
@@ -144,7 +144,7 @@ def analysis_status(case_id: int,
 
 
 @router.get("/cases/{case_id}/processing/status",
-            summary="Per-document processing states (async job polling)")
+            summary="How far the reading of the files is")
 def processing_status(case_id: int,
                       db: Session = Depends(get_db_checked),
                       current: CurrentUser = Depends(get_current_user)):
@@ -153,7 +153,7 @@ def processing_status(case_id: int,
 
 
 @router.get("/cases/{case_id}/summary",
-            summary="All case counts (documents, entities, findings, ...)")
+            summary="The numbers of a case")
 def case_summary(case_id: int,
                  db: Session = Depends(get_db_checked),
                  current: CurrentUser = Depends(get_current_user)):
@@ -162,7 +162,7 @@ def case_summary(case_id: int,
 
 
 @router.post("/cases/{case_id}/graph/build",
-             summary="Rebuild the confirmed case graph (NetworkX)")
+             summary="Build the graph again")
 def graph_build(case_id: int,
                 db: Session = Depends(get_db_checked),
                 current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
@@ -171,7 +171,7 @@ def graph_build(case_id: int,
 
 
 @router.get("/cases/{case_id}/graph",
-            summary="Graph nodes + edges with per-edge evidence provenance")
+            summary="The graph, with the source of every link")
 def graph_get(case_id: int,
               entity_type: str | None = None,
               relationship_type: str | None = None,
@@ -188,7 +188,7 @@ def graph_get(case_id: int,
 
 
 @router.get("/cases/{case_id}/audit",
-            summary="Case-scoped audit trail (read-only)")
+            summary="Who did what in this case")
 def case_audit(case_id: int,
                limit: int = 200,
                db: Session = Depends(get_db_checked),
@@ -198,8 +198,7 @@ def case_audit(case_id: int,
 
 
 @router.get("/cases/{case_id}/review/queue",
-            summary="Case-level review queue (entities, matches, "
-                    "relationships, claims, contradictions)")
+            summary="Everything that waits for a decision")
 def review_queue(case_id: int,
                  db: Session = Depends(get_db_checked),
                  current: CurrentUser = Depends(get_current_user)):

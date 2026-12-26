@@ -1,4 +1,4 @@
-"""Checks the whole of NEXUS. Takes a minute or two.
+"""Checks the whole of NEXUS. Takes two or three minutes.
 
 Double-click check.bat, or run:  python scripts/check.py
 
@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from importlib.util import find_spec
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND = os.path.join(ROOT, "backend")
@@ -63,6 +64,9 @@ def web_app() -> list[str]:
 
 
 def tests(at_once: int) -> list[str]:
+    if any(find_spec(name) is None for name in ("pytest", "moto")):
+        say(False, "The tests need two more packages: python -m pip install -r backend/requirements-dev.txt")
+        return ["tests of the backend"]
     folder = os.path.join(BACKEND, "tests")
     names = sorted((n for n in os.listdir(folder) if re.fullmatch(r"test_\w+\.py", n)),
                    key=lambda n: -os.path.getsize(os.path.join(folder, n)))
@@ -108,7 +112,7 @@ def main() -> int:
     # Whatever a test leaves behind goes here, and is removed at the end.
     scratch = tempfile.mkdtemp(prefix="nexus-check-")
     os.environ["TMP"] = os.environ["TEMP"] = os.environ["TMPDIR"] = scratch
-    print("\nChecking NEXUS. This takes a minute or two ...\n", flush=True)
+    print("\nChecking NEXUS. This takes two or three minutes ...\n", flush=True)
     try:
         if at_once == 1:
             bad = web_app() + tests(1) + live()

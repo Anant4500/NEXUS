@@ -136,9 +136,9 @@ for PostgreSQL 17 + Neo4j 5 · Vite dev server with API proxying.
 
 - **Engine:** PostgreSQL 17.11, driver `psycopg 3` via SQLAlchemy 2.0.
 - **Dev database:** `nexus` @ `127.0.0.1:5432` — user `nexus`, password
-  `nexus_dev_2026` (development default in `backend/.env.example`; change
+  `(removed)` (development default in `backend/.env.example`; change
   in any real deployment; `.env` is git-ignored, never committed).
-- **URL:** `postgresql+psycopg://nexus:nexus_dev_2026@127.0.0.1:5432/nexus`
+- **URL:** `postgresql+psycopg://nexus:(removed)@127.0.0.1:5432/nexus`
 - **Tables:** created at startup; atomically seeded when empty.
 - **Seeded state (verified):** 5 users · 4 cases · 79 entities (32 person,
   11 vehicle, 11 location, 9 organization, 11 case-reference, 5 account/phone
@@ -151,7 +151,7 @@ for PostgreSQL 17 + Neo4j 5 · Vite dev server with API proxying.
 ## 5. Neo4j configuration
 
 - **Config:** `NEO4J_URI=bolt://127.0.0.1:7687`, `NEO4J_USERNAME=neo4j`,
-  `NEO4J_PASSWORD=neo4j_dev_2026`, `NEO4J_DATABASE=neo4j` (env-driven).
+  `NEO4J_PASSWORD=(removed)`, `NEO4J_DATABASE=neo4j` (env-driven).
 - **Status in this sandbox:** no graph server present → the layer reports
   `neo4j.connected=false` with the connection reason in
   `GET /api/v1/health`, logs a WARNING at startup, and every call degrades
@@ -167,7 +167,7 @@ for PostgreSQL 17 + Neo4j 5 · Vite dev server with API proxying.
 
 ## 6. Demo credentials
 
-Password for all five seeded backend accounts: **`nexus2026`**
+Password for all five seeded backend accounts: **`(removed)`**
 
 | Email | Role |
 | --- | --- |
@@ -237,7 +237,7 @@ drift on 7 API fields.
   degradation-tested; the 1 skipped round-trip test plus
   `docker compose up -d neo4j` closes the loop.
 - **`JWT_SECRET` is a dev placeholder** in the shipped `.env.example`
-  (`dev-only-change-me`) — must be changed for any real deployment.
+  (`(removed)`) — must be changed for any real deployment.
 - **Vite chunk-size warning** on the main bundle (pre-existing; cosmetic).
 - The analysis section still has **mock-driven screens by design** (its
   original architecture); only the case area is live-backed.

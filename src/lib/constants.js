@@ -1,3 +1,4 @@
+import { version } from '../../package.json';
 import {
   User,
   Building2,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react';
 
 export const APP_NAME = 'NEXUS';
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = version;
 export const APP_TAGLINE = 'Investigation Intelligence Platform';
 
 /* ---------------- Dashboard activity feed ---------------- */

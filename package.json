@@ -1,15 +1,15 @@
 {
   "name": "nexus-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.10.0",
   "type": "module",
-  "description": "NEXUS — investigation intelligence platform frontend (foundation build).",
+  "description": "NEXUS, the web app of the investigation platform",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "demo:case": "node scripts/generateDemoCase.mjs",
-    "test:frontend-sanity": "node scripts/frontend-sanity.mjs"
+    "check:pages": "node scripts/frontend-sanity.mjs"
   },
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",
@@ -17,17 +17,14 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "axios": "^1.7.7",
     "clsx": "^2.1.1",
-    "d3": "^7.9.0",
     "d3-force": "^3.0.0",
-    "dagre": "^0.8.5",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.441.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-leaflet": "^4.2.1",
     "react-router-dom": "^6.26.2",
-    "reactflow": "^11.11.4",
-    "recharts": "^2.12.7"
+    "reactflow": "^11.11.4"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",

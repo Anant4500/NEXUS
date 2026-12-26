@@ -68,6 +68,16 @@ class TestR4Engine:
         assert len(res) == 1
         assert res[0].severity == "MEDIUM"     # 10 min > 5 min but <= 15
 
+    def test_all_statements_are_compared(self):
+        """Only the first ten pairs used to be."""
+        claims = [ClaimRecord(i, 999, 100 + i, 1, "was_at", None, "Pune", TS + dt.timedelta(hours=i), 1, "pune")
+                  for i in range(1, 30)]
+        claims.append(ClaimRecord(50, 999, 150, 1, "was_at", None, "Mumbai", TS + dt.timedelta(hours=29, minutes=4),
+                                  2, "mumbai"))
+        res, insuf = detect_claim_contradictions(_ctx(claims))
+        assert [r.supporting_evidence_ids for r in res] == [[129, 150]]
+        assert insuf["pairs_skipped_no_time"] == 0
+
     def test_same_location_no_finding(self):
         d = _ctx([
             ClaimRecord(1, 999, 101, 1, "was_at", None, "Pune", TS, 1, "pune"),

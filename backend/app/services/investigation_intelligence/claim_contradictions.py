@@ -30,7 +30,7 @@ a record false — a finding is a *potential* contradiction for review.
 
 from __future__ import annotations
 
-import datetime as _dt
+import math
 import re
 
 from .contradiction_engine import (ContradictionResult, haversine_km,
@@ -38,11 +38,8 @@ from .contradiction_engine import (ContradictionResult, haversine_km,
 from .data import ClaimRecord, Stage4Data
 from .wording import when
 
-_EPOCH = _dt.datetime.min.replace(tzinfo=_dt.timezone.utc)
-
 TIME_TOLERANCE_MIN = 15.0   # "same time" window for claim comparison
 NEAR_MIN = 5.0              # within this -> HIGH severity
-MAX_PAIRS_PER_SUBJECT = 10  # bounded comparisons per (subject, predicate)
 
 
 def _resolve_location(d: Stage4Data, c: ClaimRecord):
@@ -99,21 +96,16 @@ def detect_claim_contradictions(d: Stage4Data):
     for (subject_id, predicate), claims in sorted(by_key.items()):
         if len(claims) < 2:
             continue
-        claims = sorted(claims, key=lambda c: (c.event_time or _EPOCH, c.id))
+        everything = len(claims)
+        claims = sorted((c for c in claims if c.event_time is not None), key=lambda c: (c.event_time, c.id))
+        insufficient["pairs_skipped_no_time"] += math.comb(everything, 2) - math.comb(len(claims), 2)
         subject = name_of.get(subject_id, f"entity {subject_id}")
-        pairs_checked = 0
         for i in range(len(claims)):
             for j in range(i + 1, len(claims)):
-                if pairs_checked >= MAX_PAIRS_PER_SUBJECT:
-                    break
-                pairs_checked += 1
                 a, b = claims[i], claims[j]
-                if a.event_time is None or b.event_time is None:
-                    insufficient["pairs_skipped_no_time"] += 1
-                    continue
-                delta_min = abs((b.event_time - a.event_time).total_seconds()) / 60.0
+                delta_min = (b.event_time - a.event_time).total_seconds() / 60.0
                 if delta_min > TIME_TOLERANCE_MIN:
-                    continue
+                    break  # sorted by time, so all further ones are too late as well
 
                 if predicate == "was_at":
                     name_a, row_a = _resolve_location(d, a)

@@ -271,18 +271,3 @@
 .react-flow__edge-textbg {
   fill: var(--surface);
 }
-
-/* ---------- Recharts ---------- */
-.recharts-cartesian-grid line {
-  stroke: var(--viz-grid);
-}
-.recharts-text {
-  fill: var(--viz-axis);
-}
-.recharts-default-tooltip {
-  background: var(--surface-raised) !important;
-  border-color: var(--line) !important;
-  color: var(--ink-800) !important;
-  border-radius: 6px !important;
-  box-shadow: var(--shadow-raised);
-}

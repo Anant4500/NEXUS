@@ -14,6 +14,14 @@ R1  TIMELINE_CONTRADICTION
     (haversine distance / MAX_SPEED_KMH). Movement at or below the
     documented speed assumption would not reach.
 
+    Each event is compared with the next one in time that has a place. That
+    is enough: whoever is impossibly fast between two events is impossibly
+    fast between two neighbouring ones in between.
+
+    A phone is only known to be near a tower, so TOWER_RANGE_KM is taken off
+    its distances. Otherwise a phone lying on a table between two towers
+    would seem to jump.
+
 R2  LOCATION_CONTRADICTION
     Same entity, two confirmed events at two different confirmed
     locations with coordinates at the IDENTICAL timestamp — overlapping
@@ -40,12 +48,13 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from .data import Stage4Data
 from .wording import when
 
 MAX_SPEED_KMH = 100.0      # documented conservative upper movement speed
-MAX_PAIRS_PER_ENTITY = 10  # bounded comparisons
+TOWER_RANGE_KM = 5.0       # a phone may be this far from where its tower says
 MAX_CONTRADICTIONS = 15    # per-case cap
 
 
@@ -74,117 +83,112 @@ class ContradictionResult:
     details: dict = field(default_factory=dict)
 
 
-def _location_with_coords(d: Stage4Data, location_id: int | None):
-    if location_id is None:
-        return None
-    loc = next((l for l in d.locations if l.id == location_id), None)
-    if loc is None or loc.latitude is None or loc.longitude is None:
-        return None
-    return loc
+def _has_coords(loc) -> bool:
+    return loc.latitude is not None and loc.longitude is not None
 
 
 def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dict]:
     out: list[ContradictionResult] = []
     insufficient = {"pairs_skipped_no_coords": 0, "pairs_skipped_no_time": 0}
+    place_of = {l.id: l for l in d.locations}
 
     # ------------------------------------------------- R1 + R2 (timeline)
     by_entity: dict[int, list] = {}
     for ev in d.dated_events:
-        if ev.entity_id is not None:
+        if ev.entity_id is not None and ev.location_id in place_of:
             by_entity.setdefault(ev.entity_id, []).append(ev)
 
     for entity_id in sorted(by_entity):
         events = sorted(by_entity[entity_id], key=lambda e: (e.timestamp, e.id))
-        pairs_checked = 0
-        for i in range(len(events)):
-            for j in range(i + 1, len(events)):
-                if pairs_checked >= MAX_PAIRS_PER_ENTITY:
-                    break
-                pairs_checked += 1
-                a, b = events[i], events[j]
-                la = _location_with_coords(d, a.location_id)
-                lb = _location_with_coords(d, b.location_id)
-                if la is None or lb is None:
-                    insufficient["pairs_skipped_no_coords"] += 1
-                    continue
-                if la.id == lb.id:
-                    continue
-                distance = haversine_km(la.latitude, la.longitude,
-                                        lb.latitude, lb.longitude)
-                delta_min = abs((b.timestamp - a.timestamp).total_seconds()) / 60.0
-                travel_min = distance / MAX_SPEED_KMH * 60.0
-                entity = d.entities_by_id.get(entity_id)
-                name = entity.canonical_name if entity else f"entity {entity_id}"
-                ev_ids = [a.id, b.id]
-                loc_ids = [la.id, lb.id]
-                ev_evidence = sorted({e for e in (a.evidence_id, b.evidence_id) if e})
+        entity = d.entities_by_id.get(entity_id)
+        name = entity.canonical_name if entity else f"entity {entity_id}"
+        phone = entity is not None and entity.entity_type == "phone"
+        known = [e for e in events if _has_coords(place_of[e.location_id])]
+        insufficient["pairs_skipped_no_coords"] += sum(
+            1 for a, b in pairwise(events) if a.location_id != b.location_id
+            and not (_has_coords(place_of[a.location_id]) and _has_coords(place_of[b.location_id])))
+        for a, b in pairwise(known):
+            la, lb = place_of[a.location_id], place_of[b.location_id]
+            if la.id == lb.id:
+                continue
+            distance = haversine_km(la.latitude, la.longitude,
+                                    lb.latitude, lb.longitude)
+            travelled = max(0.0, distance - TOWER_RANGE_KM) if phone else distance
+            if phone and not travelled:
+                continue
+            delta_min = abs((b.timestamp - a.timestamp).total_seconds()) / 60.0
+            travel_min = travelled / MAX_SPEED_KMH * 60.0
+            ev_ids = [a.id, b.id]
+            loc_ids = [la.id, lb.id]
+            ev_evidence = sorted({e for e in (a.evidence_id, b.evidence_id) if e})
 
-                if delta_min == 0.0:
-                    # R2 — identical timestamps at different places
-                    out.append(ContradictionResult(
-                        contradiction_type="LOCATION_CONTRADICTION",
-                        title=(f"Overlapping location records: {name} — "
-                               f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
-                        summary=(f"Confirmed records place {name} at "
-                                 f"{la.name} and {lb.name} at the same "
-                                 f"recorded time."),
-                        explanation=[
-                            f"One record places {name} at {la.name}, "
-                            f"{when(a.timestamp)}.",
-                            f"Another places {name} at {lb.name}, "
-                            f"{when(b.timestamp)}.",
-                            f"The two records share an identical timestamp "
-                            f"and the locations are {distance:.1f} km apart "
-                            f"(haversine).",
-                            "Overlapping location records require "
-                            "investigator review. The engine does not "
-                            "determine which record is inaccurate."],
-                        severity="HIGH",
-                        involved_entity_ids=[entity_id],
-                        supporting_evidence_ids=ev_evidence,
-                        timeline_event_ids=ev_ids, location_ids=loc_ids,
-                        details={"distance_km": round(distance, 3),
-                                 "time_difference_min": 0,
-                                 "events": {"a": a.id, "b": b.id},
-                                 "locations": {"a": la.id, "b": lb.id}}))
-                elif delta_min < travel_min:
-                    # R1 — physically not reachable at the documented speed
-                    margin = delta_min / travel_min if travel_min > 0 else 0.0
-                    out.append(ContradictionResult(
-                        contradiction_type="TIMELINE_CONTRADICTION",
-                        title=(f"Potential timeline contradiction: {name} — "
-                               f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
-                        summary=(f"Confirmed records place {name} at "
-                                 f"{la.name} and {lb.name} "
-                                 f"{delta_min:.0f} min apart — shorter than "
-                                 f"the {travel_min:.0f} min minimum travel "
-                                 f"time at {MAX_SPEED_KMH:.0f} km/h."),
-                        explanation=[
-                            f"One record places {name} at {la.name}, "
-                            f"{when(a.timestamp)}.",
-                            f"Another places {name} at {lb.name}, "
-                            f"{when(b.timestamp)}.",
-                            f"Distance {la.name} ↔ {lb.name}: "
-                            f"{distance:.1f} km (haversine); minimum travel "
-                            f"time at the documented {MAX_SPEED_KMH:.0f} "
-                            f"km/h assumption: {travel_min:.0f} min.",
-                            f"Recorded interval: {delta_min:.0f} min "
-                            f"({margin:.0%} of the minimum travel time).",
-                            "Potential timeline contradiction — the records "
-                            "are not asserted to be false; possible "
-                            "explanations (record inaccuracy, identity "
-                            "attribution, faster movement) are left to "
-                            "investigator review."],
-                        severity="HIGH" if margin < 0.5 else "MEDIUM",
-                        involved_entity_ids=[entity_id],
-                        supporting_evidence_ids=ev_evidence,
-                        timeline_event_ids=ev_ids, location_ids=loc_ids,
-                        details={"distance_km": round(distance, 3),
-                                 "time_difference_min": round(delta_min, 1),
-                                 "min_travel_min": round(travel_min, 1),
-                                 "margin": round(margin, 3),
-                                 "events": {"a": a.id, "b": b.id},
-                                 "locations": {"a": la.id, "b": lb.id}}))
+            if delta_min == 0.0:
+                # R2 — identical timestamps at different places
+                out.append(ContradictionResult(
+                    contradiction_type="LOCATION_CONTRADICTION",
+                    title=(f"Overlapping location records: {name} — "
+                           f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
+                    summary=(f"Confirmed records place {name} at "
+                             f"{la.name} and {lb.name} at the same "
+                             f"recorded time."),
+                    explanation=[
+                        f"One record places {name} at {la.name}, "
+                        f"{when(a.timestamp)}.",
+                        f"Another places {name} at {lb.name}, "
+                        f"{when(b.timestamp)}.",
+                        f"The two records share an identical timestamp "
+                        f"and the locations are {distance:.1f} km apart "
+                        f"(haversine).",
+                        "Overlapping location records require "
+                        "investigator review. The engine does not "
+                        "determine which record is inaccurate."],
+                    severity="HIGH",
+                    involved_entity_ids=[entity_id],
+                    supporting_evidence_ids=ev_evidence,
+                    timeline_event_ids=ev_ids, location_ids=loc_ids,
+                    details={"distance_km": round(distance, 3),
+                             "time_difference_min": 0,
+                             "events": {"a": a.id, "b": b.id},
+                             "locations": {"a": la.id, "b": lb.id}}))
+            elif delta_min < travel_min:
+                # R1 — physically not reachable at the documented speed
+                margin = delta_min / travel_min if travel_min > 0 else 0.0
+                out.append(ContradictionResult(
+                    contradiction_type="TIMELINE_CONTRADICTION",
+                    title=(f"Potential timeline contradiction: {name} — "
+                           f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
+                    summary=(f"Confirmed records place {name} at "
+                             f"{la.name} and {lb.name} "
+                             f"{delta_min:.0f} min apart — shorter than "
+                             f"the {travel_min:.0f} min minimum travel "
+                             f"time at {MAX_SPEED_KMH:.0f} km/h."),
+                    explanation=[
+                        f"One record places {name} at {la.name}, "
+                        f"{when(a.timestamp)}.",
+                        f"Another places {name} at {lb.name}, "
+                        f"{when(b.timestamp)}.",
+                        f"Distance {la.name} ↔ {lb.name}: "
+                        f"{distance:.1f} km (haversine); minimum travel "
+                        f"time at the documented {MAX_SPEED_KMH:.0f} "
+                        f"km/h assumption: {travel_min:.0f} min."
+                        + (f" {TOWER_RANGE_KM:.0f} km are allowed for the range of a tower." if phone else ""),
+                        f"Recorded interval: {delta_min:.0f} min "
+                        f"({margin:.0%} of the minimum travel time).",
+                        "Potential timeline contradiction — the records "
+                        "are not asserted to be false; possible "
+                        "explanations (record inaccuracy, identity "
+                        "attribution, faster movement) are left to "
+                        "investigator review."],
+                    severity="HIGH" if margin < 0.5 else "MEDIUM",
+                    involved_entity_ids=[entity_id],
+                    supporting_evidence_ids=ev_evidence,
+                    timeline_event_ids=ev_ids, location_ids=loc_ids,
+                    details={"distance_km": round(distance, 3),
+                             "time_difference_min": round(delta_min, 1),
+                             "min_travel_min": round(travel_min, 1),
+                             "margin": round(margin, 3),
+                             "events": {"a": a.id, "b": b.id},
+                             "locations": {"a": la.id, "b": lb.id}}))
 
     # ------------------------------------------------- R3 (mutual OWNS)
     rel_type_by_id = {r.id: r.relationship_type for r in d.relationships}

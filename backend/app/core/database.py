@@ -5,11 +5,6 @@ By default everything lives in one SQLite file on this machine
 running. Setting ``DATABASE_URL`` to a PostgreSQL URL uses that instead;
 the rest of the application does not know the difference.
 
-The analysis pipeline (backend/app/graph, pipeline, intelligence) stores
-nothing in the relational database; this module exists for the application
-data layer — users, cases, documents, entities, evidence and the rest of
-the models in `app.models`.
-
 Schema management (phase 1): **Alembic is the schema authority**. At
 startup `init_database` runs `alembic upgrade head` in-process — a no-op
 when the schema is already at head, and the real migration path when new
@@ -21,8 +16,8 @@ where the alembic package is missing (it is a declared dependency).
 
 The engine is created lazily and connection health is checked at startup
 (`init_database`), so the whole application still starts when the database
-is not reachable: the v1 API then answers with a structured 503 instead of
-crashing, and the legacy /api analysis surface is unaffected.
+is not reachable: the API then answers with a structured 503 instead of
+crashing.
 """
 
 from __future__ import annotations

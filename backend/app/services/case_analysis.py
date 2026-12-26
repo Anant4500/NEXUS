@@ -184,9 +184,14 @@ def analysis_status(db: Session, case: Case) -> dict:
                 for d in docs),
         },
         "pending_review": {
+            # one that asks "is it the same as ...?" is counted there
             "entity_candidates": _count(EntityCandidate,
                                         EntityCandidate.case_id == case.id,
-                                        EntityCandidate.status == "PENDING"),
+                                        EntityCandidate.status == "PENDING",
+                                        EntityCandidate.id.not_in(
+                                            select(EntityMatchSuggestion.candidate_id).where(
+                                                EntityMatchSuggestion.case_id == case.id,
+                                                EntityMatchSuggestion.status == "PENDING"))),
             "entity_matches": _count(EntityMatchSuggestion,
                                      EntityMatchSuggestion.case_id == case.id,
                                      EntityMatchSuggestion.status == "PENDING"),

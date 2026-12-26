@@ -119,12 +119,12 @@ def _health_payload() -> HealthOut:
     )
 
 
-@router.get("/health", response_model=HealthOut, summary="Service + infrastructure health")
+@router.get("/health", response_model=HealthOut, summary="Is everything running: database, file storage, file reader")
 def health() -> HealthOut:
     return _health_payload()
 
 
-@router.get("/readyz", summary="Readiness for load balancers (no auth)")
+@router.get("/readyz", summary="Ready to answer (for a load balancer)")
 def readyz(response: Response) -> dict:
     """200 when the app can serve case data; 503 otherwise.
 

@@ -16,7 +16,7 @@ RBAC, candidate exclusion, stale -> re-analyze, and stage-3 regression
 
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -126,6 +126,31 @@ class TestContradictionEngine:
                          (2, 1, 2, datetime(2026, 6, 11, 9, 0), "b")))
         out, _ = contradiction_engine.detect_contradictions(d)
         assert out == []
+
+    def test_every_record_is_compared_not_only_the_first_ones(self):
+        """Only the first ten pairs of an item used to be compared, and records
+        without a place counted as well. A long call record was hardly checked."""
+        day = datetime(2026, 6, 10, 8, 0)
+        rows = [(i, 1, None, day + timedelta(minutes=i), "a call") for i in range(1, 31)]
+        rows += [(100 + i, 1, 1, day + timedelta(hours=i), "Pune") for i in range(1, 40)]
+        rows += [(200, 1, 2, day + timedelta(hours=39, minutes=20), "Mumbai")]
+        d = _data(entities=_ents(("person", "Aarav")),
+                  locations=[_loc("Pune", 18.52, 73.86, 1), _loc("Mumbai", 18.94, 72.84, 2)], events=_evts(*rows))
+        out, insufficient = contradiction_engine.detect_contradictions(d)
+        assert [c.timeline_event_ids for c in out] == [[139, 200]]
+        assert insufficient["pairs_skipped_no_coords"] == 0
+
+    def test_a_phone_between_two_towers_does_not_jump(self):
+        def phone(km, minutes):
+            d = _data(entities=_ents(("phone", "9000022201")),
+                      locations=[_loc("Tower A", 18.5, 73.8, 1), _loc("Tower B", 18.5 + km / 111.2, 73.8, 2)],
+                      events=_evts((1, 1, 1, datetime(2026, 6, 10, 9, 0), "a"),
+                                   (2, 1, 2, datetime(2026, 6, 10, 9, minutes), "b")))
+            return [c.contradiction_type for c in contradiction_engine.detect_contradictions(d)[0]]
+        assert phone(4, 0) == phone(4, 1) == []
+        assert phone(20, 0) == ["LOCATION_CONTRADICTION"]
+        assert phone(20, 5) == ["TIMELINE_CONTRADICTION"]   # 15 km need 9 minutes
+        assert phone(20, 10) == []
 
     def test_r2_identical_timestamp_different_locations(self):
         d = _data(

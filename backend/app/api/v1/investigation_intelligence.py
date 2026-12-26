@@ -55,7 +55,7 @@ router = APIRouter(tags=["investigation-intelligence"])
 
 @router.post("/cases/{case_id}/investigation/analyze",
              response_model=InvestigationAnalysis,
-             summary="Run investigation analysis (idempotent per data version)")
+             summary="Analyse the case (without the network part)")
 def investigate_analyze(case_id: int,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(
@@ -75,7 +75,7 @@ def investigate_analyze(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/status",
             response_model=InvestigationStatus,
-            summary="Analysis state: not-analyzed / up-to-date / stale / insufficient")
+            summary="Is the analysis up to date?")
 def investigate_status(case_id: int,
                        db: Session = Depends(get_db_checked),
                        current: CurrentUser = Depends(get_current_user)):
@@ -105,7 +105,7 @@ def investigate_status(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/findings",
             response_model=InvestigationFindings,
-            summary="All stage-4 findings (current + stale)")
+            summary="All findings")
 def investigate_findings(case_id: int,
                          include_stale: bool = Query(default=True),
                          db: Session = Depends(get_db_checked),
@@ -119,7 +119,7 @@ def investigate_findings(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/findings/{finding_id}",
             response_model=FindingDetailOut,
-            summary="A single finding resolved to its full evidence chain")
+            summary="One finding with the evidence behind it")
 def investigate_finding_detail(case_id: int, finding_id: int,
                                db: Session = Depends(get_db_checked),
                                current: CurrentUser = Depends(get_current_user)):
@@ -132,7 +132,7 @@ def investigate_finding_detail(case_id: int, finding_id: int,
 
 @router.get("/cases/{case_id}/investigation/contradictions",
             response_model=InvestigationFindings,
-            summary="Potential contradictions (confirmed records only)")
+            summary="Records that cannot both be right")
 def investigate_contradictions(case_id: int,
                                include_stale: bool = Query(default=True),
                                db: Session = Depends(get_db_checked),
@@ -162,7 +162,7 @@ def investigate_patterns(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/gaps",
             response_model=InvestigationFindings,
-            summary="Potential investigation gaps")
+            summary="What the evidence does not cover")
 def investigate_gaps(case_id: int,
                      include_stale: bool = Query(default=True),
                      db: Session = Depends(get_db_checked),
@@ -177,7 +177,7 @@ def investigate_gaps(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/hypotheses",
             response_model=InvestigationHypotheses,
-            summary="Competing hypotheses with transparent scores")
+            summary="Possible explanations, with their scores")
 def investigate_hypotheses(case_id: int,
                            include_stale: bool = Query(default=True),
                            db: Session = Depends(get_db_checked),
@@ -191,7 +191,7 @@ def investigate_hypotheses(case_id: int,
 
 @router.post("/cases/{case_id}/investigation/hypotheses",
              response_model=InvestigationHypothesisOut,
-             summary="Create an investigator hypothesis (scored, never deleted)")
+             summary="Write down a hypothesis of one's own")
 def investigate_create_hypothesis(
         case_id: int, body: InvestigatorHypothesisIn,
         db: Session = Depends(get_db_checked),
@@ -203,7 +203,7 @@ def investigate_create_hypothesis(
 
 @router.get("/cases/{case_id}/investigation/evidence-impact",
             response_model=EvidenceImpactSummary,
-            summary="Per-evidence analytical linkage + impact scores")
+            summary="How much rests on each piece of evidence")
 def investigate_evidence_impact(case_id: int,
                                 db: Session = Depends(get_db_checked),
                                 current: CurrentUser = Depends(get_current_user)):
@@ -217,7 +217,7 @@ def investigate_evidence_impact(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/evidence/{evidence_id}/impact",
             response_model=EvidenceImpact,
-            summary="Impact of one evidence record")
+            summary="The same for one piece of evidence")
 def investigate_evidence_impact_one(case_id: int, evidence_id: int,
                                     db: Session = Depends(get_db_checked),
                                     current: CurrentUser = Depends(get_current_user)):
@@ -232,7 +232,7 @@ def investigate_evidence_impact_one(case_id: int, evidence_id: int,
 
 @router.post("/cases/{case_id}/investigation/evidence/{evidence_id}/simulate-impact",
              response_model=EvidenceSimulation,
-             summary="In-memory removal simulation (never deletes)")
+             summary="What would remain without it (nothing is changed)")
 def investigate_simulate_impact(case_id: int, evidence_id: int,
                                 db: Session = Depends(get_db_checked),
                                 current: CurrentUser = Depends(
@@ -248,7 +248,7 @@ def investigate_simulate_impact(case_id: int, evidence_id: int,
 
 @router.get("/cases/{case_id}/investigation/timeline",
             response_model=TimelineAnalysis,
-            summary="Timeline intelligence (overlaps, proximity, sequence, gaps)")
+            summary="What stands out in time")
 def investigate_timeline(case_id: int,
                          db: Session = Depends(get_db_checked),
                          current: CurrentUser = Depends(get_current_user)):
@@ -269,7 +269,7 @@ def investigate_timeline(case_id: int,
 
 @router.get("/cases/{case_id}/investigation/geospatial",
             response_model=GeospatialAnalysis,
-            summary="Geospatial intelligence (co-location, proximity, sequence)")
+            summary="What stands out in places")
 def investigate_geospatial(case_id: int,
                            db: Session = Depends(get_db_checked),
                            current: CurrentUser = Depends(get_current_user)):
@@ -300,7 +300,7 @@ def investigate_geospatial(case_id: int,
 
 @router.post("/cases/{case_id}/investigation/findings/{finding_id}/review",
              response_model=InvestigationFinding,
-             summary="Review a stage-4 finding (kept auditable)")
+             summary="Mark a finding as reviewed")
 def investigate_review_finding(case_id: int, finding_id: int,
                                body: ReviewDecision | None = None,
                                db: Session = Depends(get_db_checked),
@@ -313,7 +313,7 @@ def investigate_review_finding(case_id: int, finding_id: int,
 
 @router.post("/cases/{case_id}/investigation/findings/{finding_id}/dismiss",
              response_model=InvestigationFinding,
-             summary="Dismiss a stage-4 finding (kept auditable, never deleted)")
+             summary="Dismiss a finding (it is kept)")
 def investigate_dismiss_finding(case_id: int, finding_id: int,
                                 body: ReviewDecision | None = None,
                                 db: Session = Depends(get_db_checked),
@@ -326,7 +326,7 @@ def investigate_dismiss_finding(case_id: int, finding_id: int,
 
 @router.post("/cases/{case_id}/investigation/hypotheses/{hypothesis_id}/review",
              response_model=InvestigationHypothesisOut,
-             summary="Review a hypothesis (kept auditable)")
+             summary="Mark a hypothesis as reviewed")
 def investigate_review_hypothesis(case_id: int, hypothesis_id: int,
                                   body: ReviewDecision | None = None,
                                   db: Session = Depends(get_db_checked),
@@ -339,7 +339,7 @@ def investigate_review_hypothesis(case_id: int, hypothesis_id: int,
 
 @router.post("/cases/{case_id}/investigation/hypotheses/{hypothesis_id}/dismiss",
              response_model=InvestigationHypothesisOut,
-             summary="Dismiss a hypothesis (kept auditable, never deleted)")
+             summary="Dismiss a hypothesis (it is kept)")
 def investigate_dismiss_hypothesis(case_id: int, hypothesis_id: int,
                                    body: ReviewDecision | None = None,
                                    db: Session = Depends(get_db_checked),

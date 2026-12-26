@@ -1,32 +1,29 @@
-# Core - required
+# What NEXUS needs to run. For the tests as well: requirements-dev.txt
+
+# Server
 fastapi>=0.110
 uvicorn[standard]>=0.27
-networkx>=3.0
+python-multipart>=0.0.9    # file uploads
 pydantic>=2.0
-python-multipart>=0.0.9   # multipart form uploads for case intake
-
-# Platform (v1 API)
-sqlalchemy>=2.0            # ORM for the application data layer
-psycopg[binary]>=3.1       # PostgreSQL driver (used when DATABASE_URL is PostgreSQL)
-pydantic-settings>=2.2     # .env-backed configuration
-email-validator>=2.0     # EmailStr in schemas
+pydantic-settings>=2.2     # settings from backend/.env
+email-validator>=2.0
 bcrypt>=4.0                # password hashing
-pypdf>=4.0                 # PDF text extraction for document ingestion
-openpyxl>=3.1              # Excel files (.xlsx)
 
-# Recommended - each of these unlocks a capability, and the system degrades to a
-# stated fallback (visible in the System view) when one is absent.
-pillow>=10.0          # scanned-document handling
-pytesseract>=0.3.10   # OCR of scanned FIRs (also needs the tesseract binary)
-pymupdf>=1.26         # makes the PDF reports, and turns scanned PDF pages into pictures for OCR
-boto3>=1.34           # S3-compatible object storage backend (STORAGE_BACKEND=s3)
+# Database
+sqlalchemy>=2.0
+alembic>=1.13              # brings the database up to date at every start
+psycopg[binary]>=3.1       # only used with PostgreSQL
 
-# Optional
-# spacy>=3.7          # transformer NER; the rule extractor is the fallback
-# scipy>=1.11         # faster PageRank; a pure-Python implementation is built in
+# Analysis
+networkx>=3.0
 
-# Development
-pytest>=8.0
-httpx>=0.27           # Starlette TestClient dependency (API test suite)
-alembic>=1.13         # database migrations (schema evolution without recreation)
-moto>=5.0             # in-memory S3 for storage-backend tests
+# Reading evidence, and making the PDF reports
+pypdf>=4.0
+openpyxl>=3.1              # Excel files
+pymupdf>=1.26              # the PDF reports; scanned PDF pages (licence: see docs/SETUP.md)
+pillow>=10.0               # photos and scans
+pytesseract>=0.3.10        # reading scans; also needs the program Tesseract
+
+# Only used when switched on in the settings
+boto3>=1.34                # STORAGE_BACKEND=s3
+httpx>=0.27                # an AI model for reading or wording (LLM_*, GEMINI_*)
