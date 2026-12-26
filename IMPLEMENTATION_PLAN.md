@@ -216,14 +216,17 @@ Built for a public website from the start:
 
 ### Step 11: Go live
 
+**Decided on 26 December 2026:** NEXUS is hosted free, on Railway, to show the project with made-up data. That needs no paid domain, no PostgreSQL and no credit card. **Prepared and tested on this PC:** a container with everything in it, within Railway's limits; the first administrator from the settings; exact package versions; [the guide](docs/HOSTING.md). **Still to do:** the Railway account and the upload.
+
+The points below are for real use with real cases, later:
+
 - Choose where to host NEXUS and its web address.
 - Use **PostgreSQL** on the live site instead of the SQLite file, so that many people can work at once. The app already supports both; the full check must first pass on PostgreSQL, above all the parts where several people work at once.
 - Turn on HTTPS, production settings and automatic daily backups of the database and the evidence files.
 - Install Tesseract with its language files on the server.
-- **Fix the exact versions of all packages,** so that the live site runs with what was tested.
 - The source code moved to a new, clean repository on 26 December 2026. The old database files are in none of its versions. Older versions still show a few passwords for local test databases and invented logins; they open nothing.
 - Decide which of the missing protections in [Safeguards](docs/SAFEGUARDS.md#what-is-not-there) are built before going live: above all a second factor, encryption, and a record that shows who opened what and cannot be changed.
-- Leave demo users and demo cases out, and create your real administrator. Today the demo cases are also added to a live installation; that has to be switched off.
+- Leave the demo cases out (`DEMO_CASES=false`), and create your real administrator.
 - **Decide about the licence of PyMuPDF**, the part that makes the PDFs and reads scanned PDF pages. It is free under the AGPL, which can oblige you to give NEXUS's source code to its users. Otherwise buy its commercial licence, or replace it.
 - **Decide about the maps.** The streets come from OpenStreetMap, which sees which area somebody looks at, but never the case, the names or the pins. For real cases, use a map server of your own or show the pins without streets (`MAP_TILE_URL`).
 - Check security once more on the live address before any real case goes in.

@@ -515,7 +515,7 @@ The addresses carry their version in the path. New fields may be added; codes an
 | Style | Functions for services, dataclasses for results, classes for interchangeable parts |
 | Concurrency | Ordinary functions on FastAPI's threads, one thread for reading files |
 | Optional parts | Imported when needed, with a clear message when missing |
-| Packages | Lowest versions in `backend/requirements.txt`; exact versions are part of going live |
+| Packages | Lowest versions in `backend/requirements.txt`, the tested ones in `backend/constraints.txt` for the container |
 
 ---
 
@@ -582,10 +582,12 @@ Each run has its own temporary folder (`backend/tests/conftest.py`), so tests ca
 
 **To plan for going live**
 
-- `backend/run.py` listens only on its own computer; a web server in front of it does HTTPS.
-- Demonstration cases are also added on a live site. A setting for that is part of step 11.
+- The `Dockerfile` builds the web app and puts it with the server and Tesseract into one container. Its data is in `/data`, a volume; on Railway, `backend/run.py` refuses to start without one. See [Hosting](docs/HOSTING.md).
+- Elsewhere `backend/run.py` listens only on its own computer; a web server in front of it does HTTPS.
+- The first administrator of a hosted site comes from the settings (`FIRST_ADMIN_EMAIL`), once, with a password that only opens the page for choosing another.
+- `DEMO_CASES=false` leaves the demonstration cases out.
 - Several servers that start together would all try to change the database. Start one first.
-- There is no container file, no automatic build and no monitoring yet.
+- There is no automatic check before a change goes live, and no monitoring yet.
 
 ---
 
@@ -823,7 +825,7 @@ The first edition listed 16 problems. The serious ones (outsiders could open and
 | 1 | High | Not tested on PostgreSQL, nor under the load of many teams | Step 11 |
 | 2 | High | No outside security test, no second factor, no encryption of stored data | [Safeguards](docs/SAFEGUARDS.md) |
 | 3 | High | The record of who did what can be changed by whoever has the database, and does not show who only looked | Safeguards |
-| 4 | Medium | Demonstration cases are added on every installation | Step 11 |
+| 4 | Medium | A hosted site on SQLite is one server with one volume: fine for showing it, not for many teams | PostgreSQL |
 | 5 | Medium | How often patterns are right in real cases is unknown | A trial with closed cases |
 | 6 | Medium | Failed sign-ins are counted in the memory of one server; several servers count apart | When there are several |
 | 7 | Medium | Links to other cases load all visible cases each time | Limit or store when it gets slow |

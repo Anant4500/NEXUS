@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..core.config import get_settings
 from ..core.errors import ApiError, not_found
 from ..models import User
 from ..security import passwords, sessions
@@ -141,6 +142,23 @@ def create_user(db: Session, *, name: str, email: str, role: str,
     db.add(user)
     _commit_unique(db)
     return user, password
+
+
+def create_first_admin(db: Session) -> bool:
+    """The administrator from the settings, if there is none at all yet.
+
+    Whoever has the settings of the server decides, never a visitor. The
+    password stands in the settings, so it only opens the page for choosing
+    a new one.
+    """
+    settings = get_settings()
+    if not settings.first_admin_email or not settings.first_admin_password:
+        return False
+    if db.scalar(select(func.count()).select_from(User).where(User.role == "ADMIN")):
+        return False
+    create_user(db, name="Administrator", email=settings.first_admin_email, role="ADMIN",
+                password=settings.first_admin_password, must_change_password=True)
+    return True
 
 
 def set_password(db: Session, user: User, password: str | None = None,

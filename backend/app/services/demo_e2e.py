@@ -15,7 +15,7 @@ one genuine conflict — Vikram Sethi is claimed at Bhiwandi Godown at
 evidence-contradiction engine flags that pair as POTENTIAL, and the
 investigator sees it in the review queue / findings, never a fake verdict.
 
-The PDFs are generated with reportlab (a real text layer the pypdf
+The PDFs are generated with PyMuPDF (a real text layer the pypdf
 extractor reads); the CDR is a real CSV the structured extractor parses.
 
 Idempotent: if the case already exists it is returned untouched.
@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from .auth_service import record_audit
 from .demo_multiling import _accept_all_for_document, _demo_current
 from .document_service import (process_document, upload_document)
+from ..core.pdf_lock import PYMUPDF
 from ..models import Case
 
 CASE_NUMBER = "CASE-DEMO-END2END-01"
@@ -40,33 +41,26 @@ _SYN = "SYNTHETIC DEMONSTRATION DATA"
 # ------------------------------------------------------------------- PDFs
 
 def _pdf_bytes(title: str, lines: list[str]) -> bytes:
-    """A real one-page PDF (reportlab) with a searchable text layer."""
-    from reportlab.lib.pagesizes import A4
-    from reportlab.pdfgen import canvas as _canvas
+    """A real one-page PDF with a searchable text layer."""
+    import pymupdf
 
-    buf = io.BytesIO()
-    c = _canvas.Canvas(buf, pagesize=A4)
-    width, height = A4
-    c.setFont("Helvetica-Bold", 13)
-    c.drawString(56, height - 64, title)
-    c.setFont("Helvetica", 10)
-    y = height - 92
+    rows: list[str] = []
     for line in lines:
         # simple wrapping for long lines
         while len(line) > 88:
             cut = line.rfind(" ", 0, 88)
             if cut <= 0:
                 cut = 88
-            c.drawString(56, y, line[:cut])
+            rows.append(line[:cut])
             line = line[cut:].lstrip()
-            y -= 14
-        c.drawString(56, y, line)
-        y -= 14
-    c.setFont("Helvetica-Oblique", 8)
-    c.drawString(56, 40, f"[{_SYN}] Fictional persons, places and numbers.")
-    c.showPage()
-    c.save()
-    return buf.getvalue()
+        rows.append(line)
+    with PYMUPDF, pymupdf.open() as pdf:
+        page = pdf.new_page()  # A4
+        page.insert_text((56, 64), title, fontname="hebo", fontsize=13)
+        for i, row in enumerate(rows):
+            page.insert_text((56, 92 + 14 * i), row, fontname="helv", fontsize=10)
+        page.insert_text((56, 802), f"[{_SYN}] Fictional persons, places and numbers.", fontname="heit", fontsize=8)
+        return pdf.tobytes()
 
 
 class _MemoryUpload:

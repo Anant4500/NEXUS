@@ -59,6 +59,13 @@ class Settings(BaseSettings):
     # Lets people ask for an account on the sign-in page. A request still
     # needs an administrator's approval. False => only admins create accounts.
     allow_signup: bool = True
+    # Creates the first administrator at the start, where nobody can type
+    # `python -m app.manage create-admin`. Ignored once there is one. The
+    # password is only for the first sign-in; a new one has to be chosen then.
+    first_admin_email: str = ""
+    first_admin_password: str = ""
+    # Add the invented demonstration cases, which everybody signed in can see.
+    demo_cases: bool = True
 
     # -- LLM (prepared, not required) ---------------------------------------
     # Empty llm_provider => deterministic rule-based extraction only. When a

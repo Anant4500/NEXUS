@@ -93,6 +93,8 @@ NEXUS works without any settings. To change one, copy `backend/.env.example` to 
 | `DATABASE_URL` | SQLite in `DATA_DIR` | [PostgreSQL](#postgresql-instead-of-sqlite) |
 | `SESSION_HOURS` | `12` | After how many hours people sign in again |
 | `ALLOW_SIGNUP` | `true` | `false`: only administrators create accounts |
+| `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` | none | Creates the first administrator of a [hosted site](HOSTING.md) |
+| `DEMO_CASES` | `true` | `false`: a new installation starts without the demonstration cases |
 | `MAX_UPLOAD_MB` | `25` | Largest file |
 | `EXTRACTION_MAX_ROWS` | `100000` | Most rows read from one list |
 | `EXTRACTION_MAX_CHARS` | `200000` | Most characters read from one text |
@@ -144,13 +146,15 @@ Is a running NEXUS healthy? `http://127.0.0.1:8001/api/v1/health` shows the stat
 
 ## Going live
 
-Not done yet. It is step 11 of the [plan](../IMPLEMENTATION_PLAN.md), and this chapter will be completed there. What is already settled:
+**For showing the project, free:** [Hosting](HOSTING.md) explains it step by step. The `Dockerfile` puts everything into one container, with exactly the versions in `backend/constraints.txt`.
+
+What to know:
 
 - `npm run build` once, then only the backend runs. It also delivers the web app, so there is **one address** and no second server.
 - `APP_ENV=production` switches on: cookies only over HTTPS, no access from other websites, no description pages for developers, no demo logins.
-- NEXUS listens only on its own computer. A web server in front of it (Caddy or nginx) takes care of HTTPS.
+- NEXUS listens only on its own computer, unless `HOST=0.0.0.0` is set, as in the container. Something in front of it has to take care of HTTPS: the host, or a web server such as Caddy or nginx.
 - Reading files can run in a process of its own: `WORKER_ENABLED=false` for the website, and `python -m app.workers.document_worker` next to it.
-- **Licence of PyMuPDF.** NEXUS uses it to make the PDF reports and to read scanned PDFs. It is free under the AGPL, which asks you to offer the source code to the people who use the website. Whoever does not want that needs a commercial licence from Artifex. This has to be decided before going live.
+- **Licence of PyMuPDF.** NEXUS uses it to make the PDF reports and to read scanned PDFs. It is free under the AGPL, which asks you to offer the source code to the people who use the website. Whoever does not want that needs a commercial licence from Artifex. For showing the project, its public source code on GitHub serves that purpose. Before any other use, have it checked.
 - Before real case data is entered, everything in [Safeguards](SAFEGUARDS.md#before-real-cases) has to be settled.
 
 ## When something does not work

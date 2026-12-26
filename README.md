@@ -42,6 +42,7 @@ NEXUS gives leads to check. It never proves anything, and never says that somebo
 |---|---|
 | [User guide](docs/USER_GUIDE.md) | Investigators: how to work with NEXUS, with pictures |
 | [Setup](docs/SETUP.md) | Whoever runs NEXUS: installation, accounts, settings, backups, problems |
+| [Hosting](docs/HOSTING.md) | Putting NEXUS on the internet, free, to show it |
 | [The analysis](docs/ANALYSIS.md) | Everybody who relies on a result: each rule and its exact limits |
 | [Safeguards](docs/SAFEGUARDS.md) | What protects the data, what does not yet, and what real use requires |
 | [Architecture](Project_Architecture_Blueprint.md) | Developers: how it is built, and why |
@@ -62,6 +63,7 @@ python -m pip install -r backend/requirements-dev.txt
 ```
 start.bat, start.sh     starts NEXUS on this computer
 check.bat               checks everything
+Dockerfile              everything in one container, for hosting
 src/                    the web app (React)
 backend/app/            the server (Python, FastAPI)
   api/v1/                 the addresses the web app calls

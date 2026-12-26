@@ -5,10 +5,13 @@ existed. Whatever a program can compare is compared here; when a test fails,
 correct the document (or run scripts/write_reference.py), not the test.
 """
 
+import ast
 import json
 import os
 import re
 import runpy
+import sys
+from importlib import metadata
 
 import pytest
 
@@ -116,6 +119,41 @@ def test_a_fresh_copy_has_all_the_data_the_program_reads():
     assert len(reads) >= 8
     assert [n for n in sorted(reads) if f'"{n}"' not in makes and not os.path.exists(os.path.join(ROOT, "data", n))] == []
     assert entity_extraction._load_multilingual_aliases().by_type["person"]
+
+
+def test_every_package_the_program_uses_is_listed():
+    """One was not: it happened to be on the PC where NEXUS was built, and on
+    every other computer a demonstration case was missing."""
+    listed = {}
+    for name in ("requirements.txt", "requirements-dev.txt"):
+        listed[name] = {re.split(r"[\[><=]", line)[0].strip().lower()
+                        for line in read("backend", name).splitlines() if line[:1].isalpha()}
+    listed["requirements-dev.txt"] |= listed["requirements.txt"]
+    known = metadata.packages_distributions()
+    come_along = {"starlette", "botocore", "spacy"}  # with fastapi and boto3; spacy is optional
+    missing = set()
+    for part, name in (("app", "requirements.txt"), ("tests", "requirements-dev.txt")):
+        for folder, _, files in os.walk(os.path.join(ROOT, "backend", part)):
+            for file in (f for f in files if f.endswith(".py")):
+                with open(os.path.join(folder, file), encoding="utf-8") as f:
+                    nodes = list(ast.walk(ast.parse(f.read())))
+                used = {a.name for n in nodes if isinstance(n, ast.Import) for a in n.names}
+                used |= {n.module for n in nodes if isinstance(n, ast.ImportFrom) and not n.level and n.module}
+                for top in {u.split(".")[0] for u in used}:
+                    own = top in {"app", "run", "tests"} or os.path.exists(os.path.join(ROOT, "backend", "tests", f"{top}.py")) \
+                        or os.path.exists(os.path.join(ROOT, "backend", "scripts", f"{top}.py"))
+                    if top in sys.stdlib_module_names or top in come_along or own:
+                        continue
+                    if not {d.lower() for d in known.get(top, [top])} & listed[name]:
+                        missing.add(f"{top} in {file}")
+    assert missing == set()
+
+
+def test_the_pinned_versions_cover_the_requirements():
+    pinned = {line.split("==")[0] for line in read("backend", "constraints.txt").splitlines() if "==" in line}
+    needed = {re.split(r"[\[><=]", line)[0].strip().lower() for line in read("backend", "requirements.txt").splitlines()
+              if line[:1].isalpha()}
+    assert needed <= pinned
 
 
 def test_there_is_one_version_number():

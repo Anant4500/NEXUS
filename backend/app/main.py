@@ -119,6 +119,19 @@ app.include_router(v1_api_router)
 
 # --------------------------------------------------------------- start and stop
 
+def _add_first_admin() -> None:
+    from .core.database import SessionLocal
+    from .core.errors import ApiError
+    from .services import account_service
+
+    try:
+        with SessionLocal() as db:
+            if account_service.create_first_admin(db):
+                _LOG.info("The first administrator was created. FIRST_ADMIN_PASSWORD is not needed any more.")
+    except ApiError as exc:
+        _LOG.error("The first administrator could not be created: %s", exc.message)
+
+
 def _add_demo_cases() -> None:
     """The made-up demonstration cases. Each part does nothing when its case
     is already there."""
@@ -151,8 +164,10 @@ def _startup():
     settings = get_settings()
     _LOG.info("Starting NEXUS %s (env=%s)", settings.app_version, settings.app_env)
     if init_database():
+        _add_first_admin()
         try:
-            _add_demo_cases()
+            if settings.demo_cases:
+                _add_demo_cases()
         except Exception as exc:  # noqa: BLE001 — logged, not raised
             _LOG.warning("Demonstration data could not be added: %s", exc)
     else:

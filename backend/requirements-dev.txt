@@ -2,3 +2,4 @@
 -r requirements.txt
 pytest>=8.0
 moto>=5.0                  # stands in for an S3 store
+reportlab>=4.0             # makes PDFs of another kind for the tests
