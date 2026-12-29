@@ -54,6 +54,8 @@ class Item:
     longitude: float | None = None
     own_record: bool = False         # the file is the call record of this very phone
     cash_in: list = field(default_factory=list)  # accounts: [date, amount] paid in as cash
+    unnamed_in: list = field(default_factory=list)   # [date, amount] from or to nobody the statement names
+    unnamed_out: list = field(default_factory=list)
 
     def add(self, row: int) -> None:
         if not self.rows or self.rows[-1] != row:
@@ -293,7 +295,7 @@ class _Reader:
                 people = [named("person")]
                 phones = [phone("phone", i) for i in several.get("phone", [])]
             elif kind == "statement":
-                self._statement(table, at, row, cell, account, snippet, facts, several, cells)
+                self._statement(table, at, row, cell, account, snippet, facts, several, cells, problem)
                 people, phones = [named("person")], []
                 self.link(people[0], "OWNS", account("account"), row, "", snippet,
                           "rule:column_pair_person_account", 0.85)
@@ -428,7 +430,7 @@ class _Reader:
         modes = any(re.search(r"mode|channel|instrument", columns[i].lower()) for i in several.get("payment_mode", []))
         return False if modes and any(texts) else None
 
-    def _statement(self, table, at, row, cell, account, snippet, facts, several, cells) -> None:
+    def _statement(self, table, at, row, cell, account, snippet, facts, several, cells, problem) -> None:
         """A bank statement: one account, money in and out. The other side is
         known only when the description holds a UPI id or an account number."""
         own = account("account") if "account" in at else self.item(
@@ -441,6 +443,11 @@ class _Reader:
             self.items[own].cash_in.append([facts["when"].date().isoformat(), amount])
         text = " ".join(cells[i] for i in several.get("payment_mode", []) if i < len(cells))
         other = re.search(r"[\w.+-]{2,}@[A-Za-z][A-Za-z.]*", text)
+        if own and not other and amount and facts["when"] and not (came_in and cash):
+            kept = self.items[own].unnamed_in if came_in else self.items[own].unnamed_out
+            if len(kept) < MAX_ROW_REFS:
+                kept.append([facts["when"].date().isoformat(), amount])
+            problem("unnamed", text[:60] or f"{amount:.0f}")
         if own and other:
             them = self.item("account", other.group(0).lower(), row, "description", snippet, "pattern:upi_id", 0.85)
             a, b = (them, own) if came_in else (own, them)
@@ -488,6 +495,8 @@ def _notes(table: Table, problems: Counter, examples: dict[str, str]) -> list[st
         ("unreadable", "a phone number that could not be read, such as “{x}”"),
         ("account", "an account number that could not be read, such as “{x}”"),
         ("date", "a date that could not be read, such as “{x}”"),
+        ("unnamed", "no account on the other side, such as “{x}”. The amounts count in the totals of this account, "
+                    "but are linked to nobody"),
     ):
         if problems[what]:
             notes.append(f"{rows(problems[what])} {text.format(x=examples[what])}.")
@@ -542,7 +551,7 @@ def extract(tables: list[Table], chosen: dict | None, document_id: int):
         source=source(i.rows, i.snippet, column=i.column, value=i.name),
         details={"count": i.count, "rows": i.rows,
                  **({"latitude": i.latitude, "longitude": i.longitude} if i.latitude is not None else {}),
-                 **({"own_record": True} if i.own_record else {}), **({"cash_in": i.cash_in} if i.cash_in else {})},
+                 **({"own_record": True} if i.own_record else {}), **{k: v for k in ("cash_in", "unnamed_in", "unnamed_out") if (v := getattr(i, k))}},
     ) for i in reader.items.values()]
 
     relationships = []

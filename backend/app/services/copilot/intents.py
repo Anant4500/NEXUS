@@ -28,7 +28,10 @@ Convention: ``E17`` (or ``evidence 17``) means evidence row id 17.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field, asdict
+
+from ..person_names import find_known
 
 HOPS = re.compile(r"within\s+(\d+)\s*(?:-|\s)?hops?", re.I)
 EVID = re.compile(r"\bE(\d+)\b")
@@ -38,19 +41,28 @@ _SEARCH_PREFIX = re.compile(
     r"(search for|search|find me|find|look up|look for|who is|is there)\s+",
     re.I)
 
-# Multilingual intent anchors (high-precision forms in the supported
-# scripts). Entity names resolve in any script via the case gazetteer,
-# so only the verb/keyword anchors need per-language coverage; these are
-# added to the English anchors in each intent rule.
-_ML_RELATION = "\u091c\u094b\u0921\u0932\u0947|\u091c\u094b\u0921\u0923|\u091c\u0941\u0921\u093c\u093e|\u091c\u0941\u0921\u093c\u093f|\u091c\u094b\u0921\u093c\u0940|\u091c\u094b\u0921\u093c|\u0938\u0902\u092c\u0927|\u062c\u0691|\u0631\u0627\u0628\u0637\u06c1|\u062a\u0639\u0644\u0642"
-_ML_TIMELINE = "\u0915\u093e\u092f \u0918\u0921\u0932\u0947|\u0915\u092f\u094d\u092f \u092b\u0941\u093e|\u06a9\u06cc\u0627 \u06c1\u0648\u0627"
-_ML_CONTRA = "\u0935\u093f\u0938\u0902\u0917\u0924\u093f|\u0935\u093f\u0930\u094b\u0927\u093e\u092d\u093e\u0938|\u062a\u0636\u0627\u062f"
-_ML_GAPS = "\u0917\u093e\u092b\u0933|\u0917\u0941\u092e|\u0631\u0627\u06cc\u0628"
-_ML_HYP = "\u0917\u0943\u092b\u093f\u0924\u0915|\u0915\u0932\u094d\u092a\u0928\u093e|\u0645\u0641\u0631\u0648\u0636\u06c1"
-_ML_OVERVIEW = "\u0938\u093e\u0930\u093e\u0902\u0936|\u0938\u0902\u0915\u094d\u0937\u0947\u092a|\u062e\u0644\u0627\u0635\u06c1"
-_ML_LOCATION = "\u0920\u093f\u0915\u093e\u0923|\u0938\u094d\u0925\u093e\u0928|\u0645\u0642\u0627\u0645|\u0915\u0941\u0921\u094d\u092b\u0947|\u0915\u092b\u093e\u0902|\u06a9\u06c1\u0627\u069b"
-_ML_EVIDENCE = "\u092a\u0941\u0930\u093e\u0935|\u0938\u093e\u0915\u094d\u0937|\u062b\u062d\u0628\u0648"
-_ML_IMPACT = "\u0915\u093e\u092f \u0939\u094b\u0940\u0932|\u0915\u092f\u094d\u092f \u0939\u094b\u0917\u093e|\u06a9\u06cc\u0627 \u06c1\u0648\u06af\u0627"
+# The words that show what a question in Hindi, Marathi or Urdu is about. Parts
+# of words, because endings change (सबूत, सबूतों). Names are found on their own.
+def _word(*words: str) -> str:
+    """Short words count only when they stand alone: कब, not कबूल."""
+    return r"(?<!\S)(?:" + "|".join(words) + r")(?![^\s?؟.,!।])"
+
+
+def _any(*parts: str) -> str:
+    return unicodedata.normalize("NFC", "|".join(parts))
+
+
+_ML_RELATION = _any("जोडले|जोडण|जुड़|जुड|जोड़", "संब(?:ं|न्)?ध(?!ित)|सम्बन्ध(?!ित)|रिश्त",
+                    _word("नाते", "नाता"), "جڑ|رابط|تعلق|رشت")
+_ML_TIMELINE = _any("काय घडल|काय झाल|क्या हुआ|क्या घटा|घटनाक्रम|घटनाओं|कालक्रम",
+                    _word("कब", "केव्हा", "कधी"), "کیا ہوا|واقعات", _word("کب"))
+_ML_CONTRA = _any("विसंगत|विरोधाभास|परस्परविरोध|تضاد")
+_ML_GAPS = _any("गायब|गहाळ|अधूर|अपूर्ण|उणीव|कमतरता", _word("कमी"), "غائب|نامکمل", _word("کمی"))
+_ML_HYP = _any("गृह[िी]तक|कल्पना|संभावना|शक्यता|स्पष्टीकरण|مفروض|امکان|وضاحت")
+_ML_OVERVIEW = _any("सारांश|संक्षेप|थोडक्यात|आढावा|خلاصہ|مختصر")
+_ML_LOCATION = _any("ठिकाण|स्थान|जगह|कहा[ँं]|कुठे|कुठं|कोठे|مقام|کہاں|جگہ")
+_ML_EVIDENCE = _any("पुराव|सबूत|सुबूत|साक्ष्य|प्रमाण|ثبوت|شواہد")
+_ML_IMPACT = _any("काय होईल|क्या होगा|हटा|वगळ|काढल|काढून|निकाल|کیا ہوگا|ہٹا|نکال")
 
 
 def _search_term(t: str) -> str:
@@ -111,6 +123,11 @@ class CopilotQuestionParser:
                                   for hs, he, _, _ in hits):
                     hits.append((i, i + len(s), surf, canon))
                 start = i + 1
+        # A name the case knows only in English, written in the question's script
+        people = [e.canonical_name for e in self.ctx.data.entities if e.entity_type == "person"]
+        for found, written in find_known(text, people):
+            if not any(hs < found.end and found.start < he for hs, he, _, _ in hits):
+                hits.append((found.start, found.end, written, found.name))
         hits.sort()
         seen, out = set(), []
         for _, _, surf, canon in hits:
@@ -141,7 +158,7 @@ class CopilotQuestionParser:
 
     def _parse(self, text: str) -> Intent:
         t = text.strip()
-        low = t.lower()
+        low = unicodedata.normalize("NFC", t.lower())
         names = self._names(t)
         hops = int(HOPS.search(t).group(1)) if HOPS.search(t) else None
         eid = self._evidence_id(t)

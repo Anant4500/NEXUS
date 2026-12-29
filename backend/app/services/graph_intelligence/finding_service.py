@@ -361,6 +361,32 @@ def _all_findings(case_graph: ConfirmedGraph, merged: ConfirmedGraph,
             + _generate_hubs(case_graph, metrics_list))
 
 
+def _says(f: GraphFinding) -> tuple:
+    """What a finding claims, whichever run of the analysis made it."""
+    return f.finding_type, f.title, f.summary or "", tuple(sorted(f.involved_entity_ids or []))
+
+
+def keep_marks(db: Session, case_id: int, findings: list[GraphFinding]) -> int:
+    """"Reviewed" and "dismissed" stay when a new run finds the same again.
+
+    The same means the same in every word and number. When a money circle has
+    grown, or a phone was seen at more places, somebody has to look again.
+    The caller commits."""
+    open_ones = [f for f in findings if f.status in (None, "ACTIVE")]
+    if not open_ones:
+        return 0
+    marked = {_says(f): f for f in db.scalars(select(GraphFinding).where(
+        GraphFinding.case_id == case_id, GraphFinding.status != "ACTIVE")
+        .order_by(GraphFinding.reviewed_at, GraphFinding.id))}
+    kept = 0
+    for f in open_ones:
+        if earlier := marked.get(_says(f)):
+            f.status, f.reviewed_by, f.reviewed_at, f.review_note = (
+                earlier.status, earlier.reviewed_by, earlier.reviewed_at, earlier.review_note)
+            kept += 1
+    return kept
+
+
 # ------------------------------------------------------------- API surface
 
 def require_case(db: Session, case_id: int) -> Case:
@@ -411,6 +437,8 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
                                    GraphFinding.graph_version == version)
     ).scalars().all()
     if existing:
+        if keep_marks(db, case.id, existing):
+            db.commit()
         record_audit(db, current_user, "GRAPH_ANALYSIS_COMPLETED",
                      "case", str(case.id),
                      metadata={"recomputed": False,
@@ -429,8 +457,9 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
         case_number_by_id = dict(db.execute(
             select(Case.id, Case.case_number).where(Case.id.in_(visible))).all())
         generated = _all_findings(case_graph, merged, case.id, case_number_by_id)
-        for f in generated:
-            db.add(GraphFinding(case_id=case.id, graph_version=version, **f))
+        new = [GraphFinding(case_id=case.id, graph_version=version, **f) for f in generated]
+        keep_marks(db, case.id, new)
+        db.add_all(new)
         db.commit()
     except Exception as exc:
         db.rollback()

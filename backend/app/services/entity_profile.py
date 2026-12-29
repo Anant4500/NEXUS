@@ -223,6 +223,14 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
             "evidence_id": ev.evidence_id,
         })
 
+    # sightings from statements; -id, because they are kept as claims
+    for c in claims:
+        if c.event_time:
+            place = next((l.name for l in loc_rows.values() if l.id == c.location_id), c.object_value)
+            events_out.append({"id": -c.id, "event_type": "sighting", "timestamp": c.event_time.isoformat(),
+                               "location": place, "description": c.original_text, "evidence_id": c.evidence_id})
+    events_out.sort(key=lambda e: (e["timestamp"] is None, e["timestamp"] or "", e["id"]))
+
     def _claim_out(c: EvidenceClaim) -> dict:
         obj = claim_objs.get(c.object_entity_id)
         loc = None

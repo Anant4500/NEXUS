@@ -20,6 +20,7 @@ from ...core.errors import ApiError, not_found
 from ...models import (Case, Document, Entity, Evidence, EvidenceClaim,
                        GraphFinding, InvestigationHypothesis, Location,
                        Relationship, User)
+from ..graph_intelligence.finding_service import keep_marks
 from .claim_contradictions import detect_claim_contradictions
 from .contradiction_engine import detect_contradictions
 from .data import compute_stage4_version, load_stage4_data
@@ -235,6 +236,7 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
     existing = [f for f in _stage4_findings(db, case.id)
                 if f.graph_version == version]
     if existing:
+        keep_marks(db, case.id, existing)
         if any(h.graph_version != version
                for h in _stage4_hypotheses(db, case.id)):
             # the data went back to a state that was analysed before
@@ -330,6 +332,7 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
                 supporting_relationship_ids=p.relationship_ids,
                 supporting_evidence_ids=p.evidence_ids,
                 analysis_method=PATTERN_METHOD))
+        keep_marks(db, case.id, new_findings)
         for row in new_findings:
             db.add(row)
         db.flush()  # ids for the hypothesis linkage

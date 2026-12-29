@@ -99,7 +99,7 @@ Open a row to see the numbers, **the rule** that was applied, what you should **
 | **Gaps** | What the evidence does not cover |
 | **Impact** | How much of the case rests on one piece of evidence, and what would remain without it |
 
-Mark a result with **Review** when you have looked into it, or **Dismiss** it when it is harmless. Dismissed results stay in the record.
+Mark a result with **Review** when you have looked into it, or **Dismiss** it when it is harmless. Dismissed results stay in the record. Your mark is kept when the analysis runs again and finds the same. When a result has changed, for example because more payments belong to it, it is open again.
 
 The exact rules and limits are in [The analysis](ANALYSIS.md).
 

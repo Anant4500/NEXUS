@@ -209,6 +209,8 @@ def things(s: Sheet, f: Facts) -> None:
                 got[x.target] += amount * n
         for i, deposits in f.records.cash_in.items():
             got[i] += sum(amount * n for (_, amount), n in deposits.items())
+        for (i, way), (payments, _) in f.records.unnamed.items():
+            (got if way == "in" else paid)[i] += sum(amount * n for (_, amount), n in payments.items())
         ranked = sorted(accounts, key=lambda i: (-paid[i] - got[i], f.name(i)))
         s.heading("Accounts", 2)
         if len(ranked) > MOST_ROWS:
@@ -325,6 +327,14 @@ def money(s: Sheet, f: Facts) -> None:
                 [[esc(f.records.called(i)), f"{sum(d.values()):,}",
                   format_amount(sum(amount * n for (_, amount), n in d.items())), period({p[0] for p in d}),
                   f.sources().evidence(f.records.cash_evidence[i]).text()] for i, d in cash.items()])
+    if f.records.unnamed:
+        s.heading("Other side not named", 2)
+        s.text(para("The statements do not say from whom this money came or to whom it went. It counts in the totals of the account."), with_next=True)
+        s.table([("Account", 3.6, ""), ("", 0.8, ""), ("Payments", 1.4, "right"), ("Total", 1.6, "right"), ("When", 2.8, ""),
+                 ("Source", 2.2, "")],
+                [[esc(f.records.called(i)), "in" if way == "in" else "out", f"{sum(d.values()):,}",
+                  format_amount(sum(amount * n for (_, amount), n in d.items())), period({p[0] for p in d}),
+                  f.sources().evidence(evidence).text()] for (i, way), (d, evidence) in sorted(f.records.unnamed.items())])
 
 
 # ------------------------------------------------------------------- results
@@ -639,7 +649,7 @@ def plan(f: Facts, made: dict) -> list[tuple[str, object]]:
         ("Phones, accounts and vehicles", things, f.of_kind("phone", "account", "vehicle")),
         ("Who and what is connected", picture.draw, len(f.records.links) > 1),
         ("Calls", calls, links & set(CALLS)),
-        ("Money", money, links & set(MONEY) or f.records.cash_in),
+        ("Money", money, links & set(MONEY) or f.records.cash_in or f.records.unnamed),
         ("Suspicious patterns", patterns, True),
         ("Contradictions", contradictions, True),
         ("Timeline", timeline, f.events or f.records.cash_in),

@@ -322,7 +322,7 @@ def split_sentences(text: str) -> list[str]:
     for block in re.split(r"\n\s*\n", text or ""):
         block = re.sub(r"[ \t]*\n[ \t]*(?=[a-z0-9(])", " ", block)          # runs on in the next line
         for line in block.splitlines():
-            start = 0
+            start, first = 0, len(out)
             for m in re.finditer(r"[.!?\u0964\u06D4](?=\s+\S)", line):
                 if m.group(0) == "." and _ABBREVIATION.search(line[start:m.end()]):
                     continue
@@ -331,6 +331,11 @@ def split_sentences(text: str) -> list[str]:
                 out.append(line[start:m.end()].strip())
                 start = m.end()
             out.append(line[start:].strip())
+            # "He was seen in Pune. 2026-07-01 11:00" is one statement
+            for i in range(len(out) - 1, first, -1):
+                if (text_dates.find(out[i]) and not re.search(r"[^\W\d_]", text_dates.without_dates(out[i]))
+                        and not text_dates.find(out[i - 1])):
+                    out[i - 1:i + 1] = [f"{out[i - 1]} {out[i]}"]
     return [s for s in out if s]
 
 
@@ -735,10 +740,11 @@ class RuleBasedExtractionProvider(ExtractionProvider):
             persons = [p for p, _, _ in person_hits]
             locations = [l for l, _, _ in location_hits]
 
-            # People who are not in the registry, by common names and cue
+            # People the case already knows, then others by common names and cue
             # words. The name gets its usual English spelling; the form in the
             # document stays with it as an alias.
-            for found, written in person_names.find_script(text, lang, stopwords):
+            for found, written in (*person_names.find_known(text, case_entities.get("person", [])),
+                                   *person_names.find_script(text, lang, stopwords)):
                 if any(pos < found.end and found.start < pos + len(surface) for _, pos, surface in person_hits):
                     continue  # already known under this very mention
                 person_hits.append((found.name, found.start, written))

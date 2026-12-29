@@ -72,9 +72,9 @@ class Link:
         return sum(self.days.values()) + self.undated
 
 
-def _load(db: Session, d: Stage4Data) -> tuple[list[Link], set[int], dict[int, Counter], dict[int, list[int]]]:
+def _load(db: Session, d: Stage4Data) -> tuple[list[Link], set[int], dict[int, Counter], dict[int, list[int]], dict]:
     """(links, phones whose own record is in the case, cash paid in per
-    account, the evidence for that cash)"""
+    account, the evidence for that cash, payments without the other side)"""
     by_candidate: dict[int, Relationship] = {}
     links: dict[int, Link] = {}
     for r in db.scalars(select(Relationship).where(Relationship.case_id == d.case_id)):
@@ -105,6 +105,8 @@ def _load(db: Session, d: Stage4Data) -> tuple[list[Link], set[int], dict[int, C
     own_record: set[int] = set()
     cash_in: dict[int, Counter] = defaultdict(Counter)
     cash_evidence: dict[int, list[int]] = defaultdict(list)
+    unnamed: dict[tuple[int, str], Counter] = defaultdict(Counter)
+    unnamed_evidence: dict[tuple[int, str], list[int]] = defaultdict(list)
     for c in db.scalars(select(EntityCandidate).where(
             EntityCandidate.case_id == d.case_id, EntityCandidate.status == "ACCEPTED",
             EntityCandidate.entity_type.in_(("phone", "account")))):
@@ -116,14 +118,45 @@ def _load(db: Session, d: Stage4Data) -> tuple[list[Link], set[int], dict[int, C
         for payment, n in Counter(map(tuple, details.get("cash_in", []))).items():
             total = cash_in[c.accepted_entity_id]
             total[payment] = max(total[payment], n)
-    return list(links.values()), own_record, cash_in, cash_evidence
+        for way in ("in", "out"):
+            for payment, n in Counter(map(tuple, details.get(f"unnamed_{way}", []))).items():
+                total = unnamed[c.accepted_entity_id, way]
+                total[payment] = max(total[payment], n)
+            if details.get(f"unnamed_{way}"):
+                unnamed_evidence[c.accepted_entity_id, way] += d.evidence_index.get(f"candidate:{c.id}", [])
+    found = {}
+    for (account, way), payments in unnamed.items():
+        if left := _not_elsewhere(payments, [x for x in links.values() if account == (x.target if way == "in" else x.source)]):
+            found[account, way] = (left, unnamed_evidence[account, way])
+    return list(links.values()), own_record, cash_in, cash_evidence, found
+
+
+def _not_elsewhere(payments: Counter, links: list[Link]) -> Counter:
+    """The payments of a statement that no transfer of the case explains. A list
+    of transfers may hold the same payment with its other side, and the bank may
+    have booked it a day later. It must not be counted twice."""
+    known: Counter = Counter()
+    for x in links:
+        for (date, amount, _), n in x.payments.items():
+            known[date, amount] += n
+    left: Counter = Counter()
+    for shift in (0, 1, -1):
+        left = Counter()
+        for (date, amount), n in sorted(payments.items()):
+            other = ((datetime.fromisoformat(date) - timedelta(days=shift)).date().isoformat(), amount)
+            same = min(n, known[other])
+            known[other] -= same
+            if n > same:
+                left[date, amount] = n - same
+        payments = left
+    return left
 
 
 class CaseRecords:
     """The accepted links of a case with everything the files say about them."""
 
     def __init__(self, db: Session, d: Stage4Data):
-        self.links, self.own_record, self.cash_in, self.cash_evidence = _load(db, d)
+        self.links, self.own_record, self.cash_in, self.cash_evidence, self.unnamed = _load(db, d)
         self.name = {e.id: e.canonical_name for e in d.entities}
         self.kind = {e.id: e.entity_type for e in d.entities}
         self.owners: dict[int, list[int]] = defaultdict(list)

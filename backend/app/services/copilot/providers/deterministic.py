@@ -21,6 +21,7 @@ import datetime as _dt
 
 import networkx as nx
 
+from ...investigation_intelligence.data import EventRecord
 from ...investigation_intelligence.evidence_impact import simulate_removal
 from .base import Citation, CopilotAnswer, CopilotProvider
 
@@ -435,6 +436,10 @@ class DeterministicProvider(CopilotProvider):
         eid, _ = ctx.resolve_all(node) if node else (None, None)
         events = [e for e in ctx.data.events
                   if eid is None or e.entity_id == eid]
+        # What a statement says about where somebody was. In the timeline of the
+        # whole case it is there already, as the sentence itself.
+        events += [EventRecord(-c.id, c.case_id, "sighting", c.event_time, None, eid, c.location_id, c.evidence_id)
+                   for c in ctx.data.claims if eid is not None and c.subject_entity_id == eid and c.event_time]
         dated = [e for e in events if e.timestamp is not None]
         dated.sort(key=lambda e: (e.timestamp, e.id))
         if not events:
@@ -447,7 +452,7 @@ class DeterministicProvider(CopilotProvider):
                 data={"events": []},
                 suggestions=self._suggestions(ctx, []))
         confidence = _clamp01(0.4 + 0.6 * (len(dated) / len(events)))
-        citations = [self._c_event(ctx, e) for e in dated[:15]]
+        citations = [self._c_event(ctx, e) if e.id > 0 else self._c_evidence(ctx, e.evidence_id) for e in dated[:15]]
         if eid is not None:
             citations.append(self._c_entity(ctx, eid))
         scope = ctx.name_of(eid) if eid else "the case"

@@ -276,6 +276,43 @@ def _closest(names: list[str], latin: str) -> str:
     return latin.capitalize()
 
 
+# Marathi joins its case endings to the name: मुलाणीला, मुलाणीच्या
+_ENDINGS = ("च्या", "सोबत", "कडे", "ने", "ला", "चा", "ची", "चे", "शी", "स")
+
+
+def find_known(text: str, names) -> list[tuple[Found, str]]:
+    """People the case already knows, written in Hindi, Marathi or Urdu.
+
+    Any name will do, common or not: all its words have to sound the same and
+    stand next to each other. Urdu leaves most vowels out, so there the plain
+    consonants must agree and the sound must be close."""
+    words = [(m.group(0), m.start(), m.end()) for m in _SCRIPT_WORD.finditer(text)]
+    if not words:
+        return []
+
+    def same(written: str, name: str, last: bool) -> bool:
+        if written[0] >= "\u0900":
+            forms = [written] + [written[:-len(x)] for x in _ENDINGS if last and written.endswith(x) and len(written) - len(x) >= 3]
+            return any(_loose(normalize_for_match(w)) == _loose(name) for w in forms)
+        return _skeleton(normalize_for_match(written)) == _skeleton(name) and _distance(
+            _key(_urdu_sound(written)), _key(name)) <= 2
+
+    found: list[tuple[Found, str]] = []
+    for name in sorted({n for n in names if n.isascii()}, key=lambda n: (-len(n), n)):
+        parts = [p for p in re.findall(r"[A-Za-z]+", name)]
+        if len(parts) < 2 or min(map(len, parts)) < 3 or sum(len(_skeleton(p)) for p in parts) < 4:
+            continue  # an initial, or too short to be sure
+        for i in range(len(words) - len(parts) + 1):
+            run = words[i:i + len(parts)]
+            if any(text[a[2]:b[1]].strip() for a, b in zip(run, run[1:])):
+                continue
+            start, end = run[0][1], run[-1][2]
+            if all(same(w[0], p, p is parts[-1]) for w, p in zip(run, parts)) and not any(
+                    f.start < end and start < f.end for f, _ in found):
+                found.append((Found(name, start, end, 0.80, "known_in_case"), text[start:end]))
+    return sorted(found, key=lambda x: x[0].start)
+
+
 def find_script(text: str, lang: str, stopwords: frozenset) -> list[tuple[Found, str]]:
     """People in Hindi (hi), Marathi (mr) or Urdu (ur) text, each with the
     name as written. The name itself is given in its usual English spelling,
