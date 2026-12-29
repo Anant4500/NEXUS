@@ -27,14 +27,14 @@ never deleted) and re-analysis of unchanged data is idempotent.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...models import (Entity, Evidence, EvidenceClaim, Location,
-                       Relationship, TimelineEvent)
+                       Relationship, RelationshipCandidate, TimelineEvent)
 from ..graph_intelligence.graph_builder import (EntityRecord,
                                                 RelationshipRecord,
                                                 normalize_name)
@@ -42,7 +42,7 @@ from ..graph_intelligence.finding_service import (
     _candidate_id_from_meta, load_accepted_candidates, load_evidence_index)
 
 
-RULES = "5"  # raise when the analysis would find or say something else
+RULES = "6"  # raise when the analysis would find or say something else
 
 
 @dataclass(frozen=True)
@@ -116,6 +116,9 @@ class Stage4Data:
     entity_metadata: dict[int, dict] = field(default_factory=dict)
     # relationship ids per (source, target) pair, for relationship rules
     rels_by_pair: dict[tuple[int, int], list[int]] = field(default_factory=dict)
+    # phone entity_id -> where it was, from every single row of the call and
+    # tower lists. The timeline has only one event per day and place.
+    phone_places: dict[int, list[EventRecord]] = field(default_factory=dict)
 
     @property
     def has_graph(self) -> bool:
@@ -167,7 +170,37 @@ def load_stage4_data(db: Session, case_id: int) -> Stage4Data:
     for r in d.relationships:
         d.rels_by_pair.setdefault((r.source_entity_id, r.target_entity_id),
                                   []).append(r.id)
+    d.phone_places = _phone_places(db, d, rels)
     return d
+
+
+def _phone_places(db: Session, d: Stage4Data, rels: list[Relationship]) -> dict[int, list[EventRecord]]:
+    """Every accepted record of a phone at a place, as a copy of the timeline
+    event of that day and place, with the time of the record itself."""
+    from ..table_extraction import EPOCH
+
+    link_of = {record["candidate_id"]: r for r in rels if r.relationship_type == "LOCATED_AT"
+               and (e := d.entities_by_id.get(r.source_entity_id)) and e.entity_type == "phone"
+               for record in (r.meta or {}).get("records", [])}
+    if not link_of:
+        return {}
+    event_of: dict[tuple, EventRecord] = {}
+    for ev in d.dated_events:
+        event_of.setdefault((ev.entity_id, ev.location_id, ev.timestamp.date()), ev)
+    out: dict[int, dict[tuple, EventRecord]] = {}
+    for c in db.scalars(select(RelationshipCandidate).where(
+            RelationshipCandidate.case_id == d.case_id, RelationshipCandidate.status == "ACCEPTED",
+            RelationshipCandidate.relationship_type == "LOCATED_AT").order_by(RelationshipCandidate.id)):
+        link = link_of.get(c.id)
+        place = link and d.locations_by_name.get(normalize_name(d.entities_by_id[link.target_entity_id].canonical_name))
+        if not place:
+            continue
+        for minute in (c.details or {}).get("times", []):
+            at = (EPOCH + timedelta(minutes=minute)).replace(tzinfo=timezone.utc)
+            event = event_of.get((link.source_entity_id, place.id, at.date()))
+            if event is not None:
+                out.setdefault(link.source_entity_id, {})[(at, place.id)] = replace(event, timestamp=at)
+    return {phone: list(moments.values()) for phone, moments in out.items()}
 
 
 def compute_stage4_version(d: Stage4Data) -> str:

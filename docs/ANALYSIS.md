@@ -28,9 +28,9 @@ The numbers below are the ones in the code. An automated test compares them.
 
 ## 1. Finding items in the files
 
-**Lists** (CSV, Excel). The meaning of each column comes from its header, or from its values when the header does not help: a column full of mobile numbers is a phone column. What stays unclear is left to the investigator. A link is made only when the columns state it. All calls from one phone to another become one link that knows how many there were, when, and in which rows. Rows that could not be used are counted and reported. Calls with service and company numbers (short numbers, sender names of SMS) are left out, and this is reported too.
+**Lists** (CSV, Excel). The meaning of each column comes from its header, or from its values when the header does not help: a column full of mobile numbers is a phone column. What stays unclear is left to the investigator. A link is made only when the columns state it. All calls from one phone to another become one link that knows how many there were, when, and in which rows. Rows that could not be used are counted and reported, and so are columns that were not understood. Calls with service and company numbers (short numbers, sender names of SMS) are left out, and this is reported too.
 
-**Text** (PDF, text, scans). Phones, vehicles, accounts and case numbers are found by their form. A name counts as a person only for a reason: it is a common Indian first name or surname, or the words around it say so ("accused …", "… s/o …", "… aged 34"). Links are found only in a few clear sentence forms, such as "X called Y", "X was seen at Y" or "vehicle … registered to X".
+**Text** (PDF, text, scans). Phones, vehicles, accounts and case numbers are found by their form. A name counts as a person only for a reason: it is a common Indian first name or surname, or the words around it say so ("accused …", "… s/o …", "… aged 34"). Dates may be written as 05/07/2026, 05-07-2026, 5 July 2026 or 2026-07-05, the day before the month, and times as 21:15, 2115 hrs or 9.15 pm next to the date. A sighting counts for contradictions only when it has a time. Links are found only in a few clear sentence forms, such as "X called Y", "X was seen at Y" or "vehicle … registered to X".
 
 Each item carries a **confidence**. It says how reliable *this way of finding* is, not how true the statement is.
 
@@ -85,7 +85,7 @@ Two accepted records that cannot both be right. NEXUS does not say which one is 
 | **Statements that differ** | Two statements place the same person at different places within 15 minutes | Within 5 minutes |
 | **Owning each other** | A owns B, and B owns A | Never |
 
-Distances are straight lines between coordinates. **For phones, 5 km are taken off,** because a tower covers an area: a phone between two towers seems to jump without moving. From call and tower lists, the first record of each day at each place is compared, not every single one. Records without a time or coordinates are never reported.
+Distances are straight lines between coordinates. **For phones, 5 km are taken off,** because a tower covers an area: a phone between two towers seems to jump without moving. From call and tower lists, every single row is compared with the next one of the same phone. Their times are kept to the minute, so one minute is added to be fair. A phone that seems to jump between the same two places several times on a day is reported once for that day. Records without a time or coordinates are never reported.
 
 ## 5. The network
 

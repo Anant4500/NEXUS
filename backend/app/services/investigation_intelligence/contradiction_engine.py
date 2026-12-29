@@ -20,7 +20,11 @@ R1  TIMELINE_CONTRADICTION
 
     A phone is only known to be near a tower, so TOWER_RANGE_KM is taken off
     its distances. Otherwise a phone lying on a table between two towers
-    would seem to jump.
+    would seem to jump. Phones are judged by every single row of their call
+    and tower lists, not by the one timeline event per day and place. Those
+    times are kept to the minute, so ROUNDING_MIN is added to the time between
+    two rows. A phone that seems to jump to and fro between two places all day
+    is reported once for that day, with the clearest pair.
 
 R2  LOCATION_CONTRADICTION
     Same entity, two confirmed events at two different confirmed
@@ -55,6 +59,7 @@ from .wording import when
 
 MAX_SPEED_KMH = 100.0      # documented conservative upper movement speed
 TOWER_RANGE_KM = 5.0       # a phone may be this far from where its tower says
+ROUNDING_MIN = 1.0         # two rows noted a minute apart can be nearly two minutes apart
 MAX_CONTRADICTIONS = 15    # per-case cap
 
 
@@ -97,6 +102,12 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
     for ev in d.dated_events:
         if ev.entity_id is not None and ev.location_id in place_of:
             by_entity.setdefault(ev.entity_id, []).append(ev)
+    from_rows = {(p, m.location_id, m.timestamp) for p, places in d.phone_places.items() for m in places}
+    for phone_id, moments in d.phone_places.items():
+        # the rows take the place of the day's event, which is the first of them
+        covered = {(m.location_id, m.timestamp.date()) for m in moments}
+        by_entity[phone_id] = moments + [e for e in by_entity.get(phone_id, [])
+                                         if (e.location_id, e.timestamp.date()) not in covered]
 
     for entity_id in sorted(by_entity):
         events = sorted(by_entity[entity_id], key=lambda e: (e.timestamp, e.id))
@@ -107,6 +118,7 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
         insufficient["pairs_skipped_no_coords"] += sum(
             1 for a, b in pairwise(events) if a.location_id != b.location_id
             and not (_has_coords(place_of[a.location_id]) and _has_coords(place_of[b.location_id])))
+        found: dict[tuple, tuple[float, ContradictionResult]] = {}
         for a, b in pairwise(known):
             la, lb = place_of[a.location_id], place_of[b.location_id]
             if la.id == lb.id:
@@ -117,6 +129,9 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
             if phone and not travelled:
                 continue
             delta_min = abs((b.timestamp - a.timestamp).total_seconds()) / 60.0
+            if phone and all((entity_id, e.location_id, e.timestamp) in from_rows for e in (a, b)):
+                if delta_min + ROUNDING_MIN >= travelled / MAX_SPEED_KMH * 60.0:
+                    continue
             travel_min = travelled / MAX_SPEED_KMH * 60.0
             ev_ids = [a.id, b.id]
             loc_ids = [la.id, lb.id]
@@ -124,7 +139,7 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
 
             if delta_min == 0.0:
                 # R2 — identical timestamps at different places
-                out.append(ContradictionResult(
+                result = ContradictionResult(
                     contradiction_type="LOCATION_CONTRADICTION",
                     title=(f"Overlapping location records: {name} — "
                            f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
@@ -149,11 +164,11 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
                     details={"distance_km": round(distance, 3),
                              "time_difference_min": 0,
                              "events": {"a": a.id, "b": b.id},
-                             "locations": {"a": la.id, "b": lb.id}}))
+                             "locations": {"a": la.id, "b": lb.id}})
             elif delta_min < travel_min:
                 # R1 — physically not reachable at the documented speed
                 margin = delta_min / travel_min if travel_min > 0 else 0.0
-                out.append(ContradictionResult(
+                result = ContradictionResult(
                     contradiction_type="TIMELINE_CONTRADICTION",
                     title=(f"Potential timeline contradiction: {name} — "
                            f"{la.name} vs {lb.name}, {when(a.timestamp)}"),
@@ -188,7 +203,14 @@ def detect_contradictions(d: Stage4Data) -> tuple[list[ContradictionResult], dic
                              "min_travel_min": round(travel_min, 1),
                              "margin": round(margin, 3),
                              "events": {"a": a.id, "b": b.id},
-                             "locations": {"a": la.id, "b": lb.id}}))
+                             "locations": {"a": la.id, "b": lb.id}})
+            else:
+                continue
+            key = (a.timestamp.date(), frozenset(loc_ids)) if phone else (a.id, b.id)
+            share = delta_min / travel_min if travel_min else 0.0
+            if key not in found or share < found[key][0]:
+                found[key] = (share, result)
+        out += [result for _, result in found.values()]
 
     # ------------------------------------------------- R3 (mutual OWNS)
     rel_type_by_id = {r.id: r.relationship_type for r in d.relationships}

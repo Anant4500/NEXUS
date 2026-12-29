@@ -73,6 +73,12 @@ _RULES: list[tuple[str, str]] = [
                   r"|^name of (the )?(caller|sender|remitter|payer)$"),
     ("to_name", rf"^(callee|called|called party|b party|to|receiver|beneficiary|payee|creditor|counter ?party)"
                 rf"{_HOLDER} name$|^name of (the )?(callee|receiver|beneficiary|payee)$|^(beneficiary|payee)$"),
+    ("from_name", rf"^(from|sender|remitter|payer|debit) (?:{_ACC} )?holder$"),
+    ("to_name", rf"^(to|receiver|beneficiary|payee|credit) (?:{_ACC} )?holder$"),
+    # "Account Holder", "Mobile Owner", "Registered To": a person, not a number
+    ("person", rf"^(?:(?:bank )?{_ACC}|card|sim|phone|mobile|vehicle|car|registered|present|current|first|joint)"
+               r"(?: (?:no|number))? (?:holder|owner|subscriber)s?(?: details)?$|"
+               r"^(?:held|owned|used|registered) by$|^(?:registered|issued|belongs) (?:to|in(?: the)? name of)$|^in(?: the)? name of$"),
     # the two accounts
     ("from_account", rf"^(from|source|remitter|remitting|sender|debit|debited|payer|origin\w*)( bank)? {_ACC}{_NO}$"),
     ("to_account", rf"^(to|dest\w*|beneficiary|receiver|receiving|credit|credited|payee|counter ?party|opposite|"
@@ -243,6 +249,19 @@ def kind_of(roles: list[str | None], title_phone: str | None = None, title_accou
     return "list" if has & FINDS_SOMETHING else None
 
 
+def not_understood(table: Table) -> list[str]:
+    """Columns with a header and values, but without a meaning."""
+    if not table.header_row:
+        return []
+    return [table.columns[i] for i, role in enumerate(table.roles) if role is None and any(
+        i < len(cells) and not identifiers.is_empty(cells[i]) for _, cells in table.rows[:300])]
+
+
 def needs_choice(table: Table, kind: str | None) -> bool:
     """True when the investigator has to say what the columns mean."""
-    return kind is None or len(phone_columns(table, table.roles)) > 1
+    if kind is None or len(phone_columns(table, table.roles)) > 1:
+        return True
+    # A list with one known column says nothing about who belongs to what.
+    # The answer may be in the column that was not understood.
+    known = [r for r in table.roles if r in FINDS_SOMETHING]
+    return kind == "list" and len(known) == 1 and bool(not_understood(table))

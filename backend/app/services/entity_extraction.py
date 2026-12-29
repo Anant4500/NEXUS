@@ -41,7 +41,7 @@ from functools import lru_cache
 from pydantic import BaseModel, Field, field_validator
 
 from ..core.config import get_settings
-from . import identifiers, person_names
+from . import identifiers, person_names, text_dates
 from .identifiers import RE_ACCOUNT, RE_PHONE, RE_VEHICLE
 
 logger = logging.getLogger("nexus.extraction")
@@ -295,8 +295,6 @@ RE_ORG = re.compile(
     r"\b[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)*\s+"
     r"(?:Pvt\.?\s*Ltd\.?|Ltd\.?|LLC|Corporation|Company|Firm|Traders|Exim|"
     r"Industries|Enterprises|Group)\b")
-RE_TS_ISO = re.compile(r"\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)\b")
-RE_TS_DMY = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
 
 # Text connective rules: a relationship is only proposed when the sentence
 # itself states it. Co-occurrence in the same document is NOT a basis.
@@ -328,6 +326,8 @@ def split_sentences(text: str) -> list[str]:
             for m in re.finditer(r"[.!?\u0964\u06D4](?=\s+\S)", line):
                 if m.group(0) == "." and _ABBREVIATION.search(line[start:m.end()]):
                     continue
+                if re.search(r"\b(?:hrs?|hours)\.$", line[start:m.end()], re.I) and re.match(r"\s+[a-z\d]", line[m.end():]):
+                    continue  # "at 21:15 hrs. on 05/07/2026"
                 out.append(line[start:m.end()].strip())
                 start = m.end()
             out.append(line[start:].strip())
@@ -536,16 +536,10 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                         method="rule:text_location", supporting=src()))
 
             # --- events: explicit timestamp + what the line says ----------
-            ts_iso = RE_TS_ISO.search(text)
-            ts_dmy = None if ts_iso else RE_TS_DMY.search(text)
-            if ts_iso:
-                stamp = f"{ts_iso.group(1)} {ts_iso.group(2)}"
-            elif ts_dmy:
-                stamp = ts_dmy.group(1)
-            else:
-                stamp = None
-            if stamp:
-                lead = _snippet(re.sub(r"\d{2}/\d{2}/\d{4}|\d{2}[:/]\d{2}(:\d{2})?|\d{4}-\d{2}-\d{2}", "", text), 120)
+            moment = text_dates.main_moment(text)
+            if moment:
+                stamp = moment.stamp
+                lead = _snippet(re.sub(r"\d{2}[:/]\d{2}(:\d{2})?", "", text_dates.without_dates(text)), 120)
                 # "On , Ravi was seen" -> "Ravi was seen"; not cut in a word
                 lead = re.sub(r"^(?:(?:on|at|dated?)\b)?[\s,.:;()\-–—|]*", "", lead, flags=re.I)
                 lead = textwrap.shorten(lead, 70, placeholder=" …")
@@ -640,7 +634,7 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                     yield {"location": {"page": p["page"]}, "text": sentence}
         else:
             for line_no, text in content.lines:
-                several = len(RE_TS_ISO.findall(text)) + len(RE_TS_DMY.findall(text)) > 1
+                several = len(text_dates.find(text)) > 1
                 for piece in split_sentences(text) if several else [text]:
                     yield {"location": {"line": line_no}, "text": piece}
 
@@ -754,14 +748,10 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                     method=f"multilingual:{found.reason}:{lang}", source=ref))
 
             spatial = any(c in text for c in _MULTILINGUAL_CONNECTIVES[lang])
-            stamp = None
-            m_ts = RE_TS_ISO.search(text)
-            if m_ts:
-                stamp = f"{m_ts.group(1)} {m_ts.group(2)}"
-            else:
-                m_dmy = RE_TS_DMY.search(text)
-                if m_dmy:
-                    stamp = m_dmy.group(1)
+            # A sighting needs a time of day: two sightings of one day without
+            # times would otherwise look as if they were at the same moment.
+            moment = text_dates.main_moment(text)
+            stamp = moment.stamp if moment and moment.clock else None
 
             # Adjacency rule: a location must sit within 30 characters
             # AFTER a person surface form. This keeps claims honest — a
@@ -834,7 +824,7 @@ class RuleBasedExtractionProvider(ExtractionProvider):
 
         where the person and location are known names (case-confirmed,
         the multilingual alias registry, or the corpus gazetteer) and the
-        line carries an ISO timestamp. English patterns only — Devanagari
+        line has a date with a time of day. English patterns only — Devanagari
         and Urdu lines use _extract_multilingual.
         """
         reg = _load_multilingual_aliases()
@@ -872,10 +862,10 @@ class RuleBasedExtractionProvider(ExtractionProvider):
             text = item["text"]
             if not text.strip():
                 continue
-            m_ts = RE_TS_ISO.search(text)
-            if not m_ts:
+            moment = text_dates.main_moment(text)
+            if moment is None or moment.clock is None:
                 continue
-            stamp = f"{m_ts.group(1)} {m_ts.group(2)}"
+            stamp = moment.stamp
             pairs: list[tuple[str, str]] = []
             for rx in (self.EN_WAS_AT_SEEN_RE, self.EN_WAS_AT_PLAIN_RE):
                 for m in rx.finditer(text):

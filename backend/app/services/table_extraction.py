@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import identifiers
-from .table_columns import kind_of, needs_choice, understand
+from .table_columns import kind_of, needs_choice, not_understood, understand
 from .tables import Table, month_first, parse_amount, parse_seconds, parse_when
 
 MAX_ROW_REFS = 5_000   # row numbers, times and payments kept per item
@@ -523,6 +523,10 @@ def extract(tables: list[Table], chosen: dict | None, document_id: int):
         kind = kind_of(table.roles, phone_in_title(table), account_in_title(table))
         reader.offset = index * SHEET
         notes = reader.read(table, kind) if kind else []
+        if kind and (unknown := not_understood(table)):
+            notes.append(f"{'This column was' if len(unknown) == 1 else 'These columns were'} not understood and left out: "
+                         f"{', '.join(unknown[:12])}{' and others' if len(unknown) > 12 else ''}. If something is missing, "
+                         "choose the meaning of the columns below.")
         sheets.append({
             "sheet": table.sheet, "kind": kind, "rows": len(table.rows), "header_row": table.header_row,
             "columns": table.columns, "roles": table.roles, "notes": notes,

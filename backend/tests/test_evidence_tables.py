@@ -453,3 +453,65 @@ def test_a_day_with_calls_and_messages_reads_well():
     details = links[(A, "CALLED", B)].details
     assert describe_day(details, details["days"][0], A, B) == (
         f"{A} called {B} once and sent 1 message between 09:00 and 21:30 (1 min)")
+
+
+# ================================================= columns nobody may lose silently
+
+@pytest.mark.parametrize("header", ["Account Holder,Account No", "A/c Holder,A/c No", "Held By,Account Number", "Account Owner,Bank Account",
+                                    "Registered To,Account No", "Account No Holder,Account No"])
+def test_who_holds_an_account(header):
+    _, links, sheets = read(f"{header}\nTejas Waghmare,50100800000002\n")
+    assert set(links) == {("Tejas Waghmare", "OWNS", "50100800000002")} and not sheets[0]["notes"]
+
+
+@pytest.mark.parametrize("header, number, kind", [("Vehicle Owner,Vehicle No", "MH12AB1234", "vehicle"), ("Mobile Owner,Mobile No", A, "phone"),
+                                                  ("SIM Holder,Mobile", A, "phone")])
+def test_who_owns_a_vehicle_or_phone(header, number, kind):
+    items, links, _ = read(f"{header}\nTejas Waghmare,{number}\n")
+    assert set(links) == {("Tejas Waghmare", "OWNS", number)} and (kind, number) in items
+
+
+def test_a_column_that_is_not_understood_is_named():
+    _, links, sheets = read(f"Name,Mobile No,Zodiac,Empty\nRamesh Kumar,{A},Leo,\n")
+    assert links and not sheets[0]["needs_choice"]
+    assert sheets[0]["notes"] == ["This column was not understood and left out: Zodiac. If something is missing, choose the meaning of the columns below."]
+
+
+def test_a_list_that_links_nothing_asks():
+    _, links, sheets = read("Zuständig,Account No\nTejas Waghmare,50100800000002\n")
+    assert not links and sheets[0]["needs_choice"]
+    _, links, sheets = read("Zuständig,Account No\nTejas Waghmare,50100800000002\n", {"0": ["person", "account"]})
+    assert links and not sheets[0]["needs_choice"] and not sheets[0]["notes"]
+
+
+# ============================================================ a phone that jumps
+
+RECORD = f"Call Details of Mobile No {A},,,,,,\nTarget No,Call Type,B Party No,Date,Time,First CGI Lat/Long,First CGI\n"
+HOME, NEAR, FAR = "18.5308/73.8475,404-90-1-1", "18.5089/73.9260,404-90-1-2", "18.7546/73.4062,404-90-1-4"  # 9 km and 52 km from home
+
+
+def jumps(client, headers, case, rows) -> list[dict]:
+    doc = upload(client, headers, case, "record.csv", RECORD + "".join(f"{A},OUT,{B},{d},{t},{place}\n" for d, t, place in rows))
+    accept_everything(client, headers, case, doc)
+    assert client.post(f"{API}/cases/{case}/analysis/run", headers=headers, json={}).status_code == 200
+    return client.get(f"{API}/cases/{case}/investigation/contradictions", headers=headers).json()["current_findings"]
+
+
+def test_a_jump_in_the_middle_of_the_day_is_found(client, investigator, case):
+    """The first call at home was hours earlier, so the first records of the day alone look harmless."""
+    found = jumps(client, investigator, case, [("06/07/2026", "09:15:00", HOME), ("06/07/2026", "14:00:00", HOME), ("06/07/2026", "14:20:00", FAR)])
+    assert len(found) == 1 and "6 Jul 2026, 14:00" in found[0]["title"] and found[0]["details"]["time_difference_min"] == 20
+    assert found[0]["supporting_evidence_ids"] and "404-90-1-4" in found[0]["title"]
+
+
+def test_to_and_fro_is_reported_once_a_day(client, investigator, case):
+    found = jumps(client, investigator, case, [("06/07/2026", f"{10 + i}:00:00", HOME) for i in range(6)]
+                  + [("06/07/2026", f"{10 + i}:{12 if i == 3 else 20}:00", FAR) for i in range(6)] + [("07/07/2026", "10:00:00", HOME), ("07/07/2026", "10:20:00", FAR)])
+    assert sorted(f["details"]["time_difference_min"] for f in found) == [12, 20]  # the clearest pair of the first day
+
+
+def test_no_jump(client, investigator, case):
+    assert jumps(client, investigator, case, [
+        ("06/07/2026", "10:00:00", HOME), ("06/07/2026", "10:40:00", FAR),   # 52 km in 40 minutes: a fast road
+        ("07/07/2026", "10:00:50", HOME), ("07/07/2026", "10:02:10", NEAR),  # neighbouring towers, and noted to the minute
+        ("08/07/2026", "", HOME), ("08/07/2026", "", FAR)]) == []            # no times, so the order is unknown
