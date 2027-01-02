@@ -9,6 +9,7 @@ and dismissals are audit-logged investigator actions.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -32,6 +33,8 @@ from .hypothesis_engine import (METHOD as HYPO_METHOD, HypothesisSpec,
                                 generate_hypotheses, score_spec)
 from .pattern_engine import METHOD as PATTERN_METHOD, detect_patterns
 from .timeline_engine import METHOD as TIMELINE_METHOD, analyze_timeline
+
+logger = logging.getLogger("nexus.investigation")
 
 CONTRADICTION_METHOD = ("contradiction-engine v2 (R1 min-travel-time at "
                         "100 km/h; R2 identical-timestamp overlap; "
@@ -306,15 +309,15 @@ def run_analysis(db: Session, case: Case, current_user: User) -> dict:
         db.commit()
     except Exception as exc:
         db.rollback()
+        logger.exception("Analysis of case %s failed", case.id)
         record_audit(db, current_user, "INVESTIGATION_ANALYSIS_FAILED",
                      "case", str(case.id),
-                     metadata={"error": str(exc)[:300],
+                     metadata={"error": type(exc).__name__,
                                "stage4_version": version})
         db.commit()
         raise ApiError("INVESTIGATION_ANALYSIS_FAILED",
                        "Investigation analysis failed. Check the server "
-                       "logs.", 500,
-                       details={"reason": str(exc)[:300]}) from exc
+                       "logs.", 500) from exc
 
     # --- detection audits (per-finding, as documented)
     for f in new_findings:

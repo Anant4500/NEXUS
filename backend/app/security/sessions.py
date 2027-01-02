@@ -109,6 +109,10 @@ class LoginLimiter:
 
     Counted for every email that is tried, whether or not it has an account,
     so being paused reveals nothing. Kept in memory per server process.
+
+    A try counts as failed from its start until ``succeeded`` takes it back.
+    Checking a password takes a while, and whoever sends many guesses at the
+    same moment would otherwise have them all checked before one is counted.
     """
 
     def __init__(self, attempts: int = 5, window_seconds: int = 15 * 60):
@@ -122,24 +126,20 @@ class LoginLimiter:
             times.popleft()
         return times
 
-    def check(self, email: str) -> None:
+    def start(self, email: str) -> None:
+        """Count one try, or refuse it."""
         with self._lock:
+            if email not in self._failures and len(self._failures) >= MAX_TRACKED_EMAILS:
+                self._failures.pop(next(iter(self._failures)))   # oldest
             times = self._recent(email)
             if len(times) < self.attempts:
-                if not times:
-                    del self._failures[email]
+                times.append(time.monotonic())
                 return
             wait = int(times[0] + self.window - time.monotonic()) + 1
         raise ApiError(
             "TOO_MANY_ATTEMPTS",
             f"Too many failed attempts. Try again in {max(1, round(wait / 60))} minute(s).",
             429, headers={"Retry-After": str(wait)})
-
-    def failed(self, email: str) -> None:
-        with self._lock:
-            if email not in self._failures and len(self._failures) >= MAX_TRACKED_EMAILS:
-                self._failures.pop(next(iter(self._failures)))   # oldest
-            self._recent(email).append(time.monotonic())
 
     def succeeded(self, email: str) -> None:
         with self._lock:

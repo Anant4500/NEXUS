@@ -167,7 +167,7 @@ def test_success_clears_earlier_mistakes(browser, account):
 def test_limiter_memory_is_bounded():
     limiter = sessions.LoginLimiter(window_seconds=0)
     for n in range(sessions.MAX_TRACKED_EMAILS + 50):
-        limiter.failed(f"{n}@x")
+        limiter.start(f"{n}@x")
     assert len(limiter._failures) <= sessions.MAX_TRACKED_EMAILS
 
 

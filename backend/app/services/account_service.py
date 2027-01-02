@@ -41,10 +41,9 @@ def find_by_email(db: Session, email: str) -> User | None:
 def sign_in(db: Session, email: str, password: str) -> tuple[User, str]:
     """Check the credentials and start a session: (user, session token)."""
     email = normalize_email(email)
-    sessions.login_limiter.check(email)
+    sessions.login_limiter.start(email)
     user = find_by_email(db, email)
     if not passwords.verify_password(password, user.password_hash if user else None):
-        sessions.login_limiter.failed(email)
         record_audit(db, None, "LOGIN_FAILED", "user",
                      str(user.id) if user else None, {"email": email[:255]})
         raise ApiError("INVALID_CREDENTIALS", "Wrong email or password.", 401)
@@ -65,10 +64,10 @@ def sign_in(db: Session, email: str, password: str) -> tuple[User, str]:
 
 def change_password(db: Session, current: CurrentUser, old: str, new: str) -> None:
     user = current.user
-    sessions.login_limiter.check(user.email)
+    sessions.login_limiter.start(user.email)
     if not passwords.verify_password(old, user.password_hash):
-        sessions.login_limiter.failed(user.email)
         raise ApiError("WRONG_PASSWORD", "The current password is not correct.", 400)
+    sessions.login_limiter.succeeded(user.email)
     if old == new:
         raise ApiError("WEAK_PASSWORD", "Choose a password you are not already using.", 422)
     passwords.check_new_password(new, user.email)
@@ -77,7 +76,6 @@ def change_password(db: Session, current: CurrentUser, old: str, new: str) -> No
     # Anyone else signed in with the old password is signed out.
     sessions.end_sessions(db, user.id, keep=current.session_id)
     db.commit()
-    sessions.login_limiter.succeeded(user.email)
     record_audit(db, current, "PASSWORD_CHANGED", "user", str(user.id))
 
 
@@ -91,13 +89,14 @@ def request_account(db: Session, *, name: str, email: str, password: str) -> Non
     """
     passwords.check_new_password(password, email)
     password_hash = passwords.hash_password(password)
-    if find_by_email(db, email) is not None:
-        return
+    # Before looking for the email: a full list must answer everybody alike.
     pending = db.scalar(select(func.count()).select_from(User).where(
         User.is_active.is_(False), User.approved_at.is_(None)))
     if pending >= MAX_PENDING_REQUESTS:
         raise ApiError("TOO_MANY_REQUESTS",
                        "Too many requests are waiting for approval. Try again later.", 429)
+    if find_by_email(db, email) is not None:
+        return
     user = User(name=name.strip(), email=normalize_email(email),
                 password_hash=password_hash, role="INVESTIGATOR", is_active=False)
     db.add(user)

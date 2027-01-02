@@ -36,7 +36,7 @@ from .graph_builder import (ConfirmedGraph, EntityRecord, RelationshipRecord,
 from .metrics import compute_metrics, high_connectivity
 from .path_analysis import find_indirect_connections
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("nexus.graph")
 
 METHOD_HIDDEN = ("shortest-path v1 (NetworkX all_shortest_paths, depth 2-3, "
                  "pairs without a direct relationship)")
@@ -444,13 +444,14 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
         db.commit()
     except Exception as exc:
         db.rollback()
+        logger.exception("Analysis of case %s failed", case.id)
         record_audit(db, current_user, "GRAPH_ANALYSIS_FAILED",
                      "case", str(case.id),
-                     metadata={"error": str(exc)[:300],
+                     metadata={"error": type(exc).__name__,
                                "graph_version": version})
         raise ApiError("GRAPH_ANALYSIS_FAILED",
                        "Graph analysis failed. Check the server logs.",
-                       500, details={"reason": str(exc)[:300]}) from exc
+                       500) from exc
 
     record_audit(db, current_user, "GRAPH_ANALYSIS_COMPLETED",
                  "case", str(case.id),

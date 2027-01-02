@@ -179,7 +179,8 @@ class GeminiProvider(CopilotProvider):
                  self._build_context(ctx, intent, base)}]}],
                 "generationConfig": {"temperature": 0.2}}
         resp = httpx.post(
-            url, params={"key": self._settings.gemini_api_key},
+            # as a header: an address, with all that is in it, ends up in logs
+            url, headers={"x-goog-api-key": self._settings.gemini_api_key},
             json=body, timeout=self._settings.gemini_timeout_seconds)
         resp.raise_for_status()
         data = resp.json()

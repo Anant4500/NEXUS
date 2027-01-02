@@ -104,11 +104,13 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):  # noqa: ANN001
+        # Which field and why, but not what was typed: that can be a password.
+        fields = [{"type": e["type"], "loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
         return JSONResponse(
             status_code=422,
             content={"error": {"code": "VALIDATION_ERROR",
                                "message": "The request could not be validated.",
-                               "details": {"fields": exc.errors()}}},
+                               "details": {"fields": fields}}},
         )
 
     @app.exception_handler(Exception)
