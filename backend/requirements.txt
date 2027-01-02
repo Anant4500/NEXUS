@@ -18,7 +18,7 @@ psycopg[binary]>=3.1       # only used with PostgreSQL
 networkx>=3.0
 
 # Reading evidence, and making the PDF reports
-pypdf>=4.0
+pypdf>=6.21.4              # older ones can be stopped by a crafted PDF
 openpyxl>=3.1              # Excel files
 pymupdf>=1.26              # the PDF reports; scanned PDF pages (licence: see docs/SETUP.md)
 pillow>=10.0               # photos and scans
