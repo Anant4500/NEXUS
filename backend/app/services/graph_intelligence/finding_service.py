@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session, aliased
 
 from ...core.case_lock import one_at_a_time
@@ -388,13 +388,6 @@ def keep_marks(db: Session, case_id: int, findings: list[GraphFinding]) -> int:
 
 
 # ------------------------------------------------------------- API surface
-
-def require_case(db: Session, case_id: int) -> Case:
-    case = db.get(Case, case_id)
-    if case is None:
-        not_found("CASE_NOT_FOUND", f"Case {case_id} does not exist.")
-    return case
-
 
 def current_version(db: Session, case_id: int) -> str:
     entities, rels = load_case_records(db, case_id)

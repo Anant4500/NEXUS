@@ -36,9 +36,8 @@ from . import identifiers, table_extraction
 from .document_processor import ProcessingError, extract_content
 from .entity_extraction import (ExtractionError, ExtractionResult,
                                 RuleBasedExtractionProvider, get_extraction_provider)
-from .entity_resolution import (best_match, combine_scores, contextual_signals,
-                                normalize, normalize_multilingual,
-                                ranked_matches)
+from .entity_resolution import (combine_scores, contextual_signals, normalize,
+                                normalize_multilingual, ranked_matches)
 from .language.transliterate import transliterate
 
 logger = logging.getLogger("nexus.documents")
@@ -152,12 +151,6 @@ def _uploader_current(db: Session, doc: Document) -> CurrentUser | None:
     if user is None:
         return None
     return CurrentUser(user=user)
-
-
-def _mark_failed(db: Session, doc: Document, message: str) -> None:
-    doc.processing_status = "FAILED"
-    doc.processing_error = message[:2000]
-    db.commit()
 
 
 def _case_entity_rows(db: Session, case: Case) -> list[Entity]:
@@ -598,13 +591,6 @@ def original_rows(doc: Document, refs: list[int], offset: int, limit: int) -> li
 
 
 # ------------------------------------------------------------------- review
-
-def _get_document(db: Session, doc_id: int) -> Document:
-    doc = db.get(Document, doc_id)
-    if doc is None:
-        not_found("DOCUMENT_NOT_FOUND", f"No document with id {doc_id}.")
-    return doc
-
 
 def _get_candidate(db: Session, doc: Document, cand_id: int) -> EntityCandidate:
     cand = db.get(EntityCandidate, cand_id)

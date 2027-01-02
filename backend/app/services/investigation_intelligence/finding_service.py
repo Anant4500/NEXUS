@@ -41,13 +41,6 @@ STAGE4_FINDING_TYPES = ("CONTRADICTION", "TIMELINE_INSIGHT", "GEO_INSIGHT",
 STAGE3_FINDING_TYPES = ("HIDDEN_CONNECTION", "BRIDGE_ENTITY",
                         "CROSS_CASE_CONNECTION", "NETWORK_CLUSTER",
                         "HIGH_CONNECTIVITY")
-FINDING_TYPE_METHOD = {
-    "CONTRADICTION": CONTRADICTION_METHOD,
-    "TIMELINE_INSIGHT": TIMELINE_METHOD,
-    "GEO_INSIGHT": GEO_METHOD,
-    "INVESTIGATION_GAP": GAP_METHOD,
-    "SUSPICIOUS_PATTERN": PATTERN_METHOD,
-}
 
 
 # ------------------------------------------------------------------ helpers
@@ -102,13 +95,6 @@ def _hypothesis_payload(h: InvestigationHypothesis, version: str) -> dict:
         "created_at": h.created_at.isoformat(),
         "updated_at": h.updated_at.isoformat(),
     }
-
-
-def _require_case(db: Session, case_id: int) -> Case:
-    case = db.get(Case, case_id)
-    if case is None:
-        not_found("CASE_NOT_FOUND", f"Case {case_id} not found.")
-    return case
 
 
 def _stage4_findings(db: Session, case_id: int) -> list[GraphFinding]:
@@ -599,7 +585,6 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
             continue
         ev_claims = []
         for c in claims.get(i, []):
-            subj = ent_map.get(c.subject_entity_id)
             obj = ent_map.get(c.object_entity_id)
             ev_claims.append({
                 "id": c.id,

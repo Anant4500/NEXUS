@@ -181,15 +181,6 @@ def merged_reach(case_graph: ConfirmedGraph,
 
 # ----------------------------------------------------------------- builders
 
-def _evidence_index(evidence) -> dict[str, list[int]]:
-    """source_reference -> [evidence ids] (one pass, no per-row queries)."""
-    index: dict[str, list[int]] = {}
-    for ev in evidence:
-        ref = ev.source_reference or ""
-        index.setdefault(ref, []).append(ev.id)
-    return index
-
-
 def build_case_graph(entities: list[EntityRecord],
                      relationships: list[RelationshipRecord],
                      evidence_index: dict[str, list[int]],

@@ -130,11 +130,6 @@ def matches_for(db: Session, candidate_ids: list[int]) -> dict[int, list[EntityM
     return out
 
 
-def primary_match(matches: dict[int, list[EntityMatchSuggestion]]) -> dict[int, EntityMatchSuggestion]:
-    """Back-compat view: the top-ranked (rank 1) suggestion per candidate."""
-    return {cid: ms[0] for cid, ms in matches.items() if ms}
-
-
 def user_names(db: Session, ids) -> dict[int, str]:
     """user id -> name, for showing who made a decision."""
     wanted = {i for i in ids if i is not None}

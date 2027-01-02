@@ -17,7 +17,7 @@ highlight exactly which words in which document produced a graph node.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict
 from typing import Iterable
 
 from .translit import (has_devanagari, normalize_digits, transliterate_text,

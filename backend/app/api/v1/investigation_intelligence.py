@@ -43,11 +43,8 @@ from ...security.rbac import CurrentUser, get_current_user, require_roles
 from ...services.case_access import require_case_access
 from ...services.investigation_intelligence import evidence_impact
 from ...services.investigation_intelligence import finding_service as svc
-from ...services.investigation_intelligence import (gap_engine,
-                                                    timeline_engine,
-                                                    geospatial_engine)
-from ...services.investigation_intelligence.data import (
-    compute_stage4_version, load_stage4_data)
+from ...services.investigation_intelligence import geospatial_engine, timeline_engine
+from ...services.investigation_intelligence.data import load_stage4_data
 from .deps import get_db_checked
 
 router = APIRouter(tags=["investigation-intelligence"])

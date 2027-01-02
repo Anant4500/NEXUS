@@ -738,7 +738,6 @@ class RuleBasedExtractionProvider(ExtractionProvider):
                         confidence=0.85,
                         method=f"multilingual:gazetteer:{lang}", source=ref))
             persons = [p for p, _, _ in person_hits]
-            locations = [l for l, _, _ in location_hits]
 
             # People the case already knows, then others by common names and cue
             # words. The name gets its usual English spelling; the form in the

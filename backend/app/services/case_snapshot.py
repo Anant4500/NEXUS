@@ -17,8 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core.errors import not_found
-from ..models import (Case, CaseSnapshot, Entity, Evidence, GraphFinding,
-                      InvestigationHypothesis, Location, Relationship)
+from ..models import Case, CaseSnapshot, Entity, Evidence, Location, Relationship
 from ..security.rbac import CurrentUser
 from .auth_service import record_audit
 from .case_analysis import _stage4_findings, _stage4_hypotheses, _stage4_state

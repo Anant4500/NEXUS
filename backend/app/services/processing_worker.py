@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -106,20 +105,6 @@ def enqueue_document_job(db, doc_id: int, case_id: int) -> tuple[DocumentProcess
     job.error = None
     job.finished_at = None
     return job, "requeued"
-
-
-def job_out(job: DocumentProcessingJob) -> dict:
-    """The API-facing shape of a job (never internal details)."""
-    return {
-        "id": job.id,
-        "document_id": job.document_id,
-        "status": job.status,
-        "attempts": job.attempts,
-        "error": job.error,
-        "created_at": job.created_at,
-        "started_at": job.started_at,
-        "finished_at": job.finished_at,
-    }
 
 
 # ------------------------------------------------- standalone job execution

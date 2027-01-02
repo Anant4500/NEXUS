@@ -105,8 +105,7 @@ def find_paths(graph: ConfirmedGraph, source_node: str, target_node: str,
 
 def find_indirect_connections(graph: ConfirmedGraph, min_length: int = 2,
                               max_length: int = 3,
-                              max_pairs: int = MAX_INDIRECT_PAIRS,
-                              prefer_person_pairs: bool = True) -> list[dict]:
+                              max_pairs: int = MAX_INDIRECT_PAIRS) -> list[dict]:
     """Entity pairs with NO direct relationship but a short confirmed path.
 
     This is the "hidden indirect connection" detector. Pairs are scored by
@@ -152,7 +151,6 @@ def find_indirect_connections(graph: ConfirmedGraph, min_length: int = 2,
         if key in seen:
             continue
         seen.add(key)
-        node_ids = list(nx.shortest_path(g, s, t))
         paths = find_paths(graph, s, t, max_depth=length, max_paths=1)
         if not paths:
             continue

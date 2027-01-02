@@ -15,7 +15,7 @@ import os
 import re
 from collections import defaultdict
 
-from .extract import default_extractor, Mention, DEVANAGARI_LOCATIONS
+from .extract import default_extractor, Mention
 from .resolve import EntityResolver
 from .translit import normalize_digits, has_devanagari
 from .ocr import capabilities as ocr_capabilities, ocr_folder
@@ -236,7 +236,6 @@ class Ingestor:
             self.mentions += ms
 
             persons = [m for m in ms if m.type == "PERSON"]
-            phones = [m for m in ms if m.type == "PHONE"]
             vehicles = [m for m in ms if m.type == "VEHICLE"]
             orgs = [m for m in ms if m.type == "ORG"]
             locs = [m for m in ms if m.type == "LOCATION"]

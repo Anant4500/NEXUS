@@ -127,7 +127,6 @@ def _devanagari_pass(text: str) -> str:
     handling: a consonant followed by another consonant (no halant between)
     carries the inherent 'a' (विक्रम -> "vikram"); a consonant at end of
     word or before a dependent vowel / halant / anusvara does not."""
-    dependent = set("ािीुूृेैोौंॅ")
     out: list[str] = []
     i = 0
     n = len(text)

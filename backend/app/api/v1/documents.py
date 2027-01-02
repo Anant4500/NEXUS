@@ -27,7 +27,6 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from ...core.errors import not_found
-from ...repositories import case_repository as case_repo
 from ...repositories import document_repository as repo
 from ...schemas.v1 import (ColumnRoleOut, ColumnsIn, DocumentDetailOut, DocumentOut,
                            DocumentStatusOut, DocumentTableOut, EntityCandidateOut,

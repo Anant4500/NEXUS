@@ -410,17 +410,6 @@ class HealthOut(BaseModel):
 
 # ------------------------------------------------------------ stage 2: documents & extraction
 
-class SourceRefOut(BaseModel):
-    document_id: int | str | None = None
-    page: int | None = None
-    row: int | None = None
-    column: str | None = None
-    value: str | None = None
-    line: int | None = None
-    snippet: str | None = None
-    available: bool = True
-
-
 class MatchSuggestionOut(ORMModel):
     id: int
     candidate_id: int

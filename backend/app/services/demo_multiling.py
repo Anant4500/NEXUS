@@ -30,7 +30,7 @@ from .document_service import (accept_entity_candidate,
                                accept_match, accept_relationship_candidate,
                                process_document, upload_document)
 from ..models import (Case, EntityCandidate, EntityMatchSuggestion,
-                       RelationshipCandidate, User)
+                       RelationshipCandidate)
 
 CASE_NUMBER = "CASE-DEMO-MULTILING-01"
 

@@ -440,7 +440,6 @@ class AnomalyDetector:
         the handset is being operated by somebody else - which changes who every
         call on that number should be attributed to.
         """
-        from datetime import datetime as _dt
         from ..integrations import fetch as fetch_source
 
         res = fetch_source("icjs", authorisation="demo: internal consistency check")

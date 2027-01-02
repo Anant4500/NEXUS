@@ -16,7 +16,7 @@ Nothing here labels a cluster as a criminal organization.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import networkx as nx
 

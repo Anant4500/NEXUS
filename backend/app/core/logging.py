@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import logging
 import sys
-import time
 import uuid
 from contextvars import ContextVar
 from datetime import datetime, timezone

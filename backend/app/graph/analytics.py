@@ -11,7 +11,6 @@ an opaque model output.
 from __future__ import annotations
 
 import math
-from collections import defaultdict
 
 import networkx as nx
 

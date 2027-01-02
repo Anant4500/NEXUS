@@ -25,8 +25,6 @@ from ...investigation_intelligence.data import EventRecord
 from ...investigation_intelligence.evidence_impact import simulate_removal
 from .base import Citation, CopilotAnswer, CopilotProvider
 
-_EPS = 1e-9
-
 
 def _clamp01(x: float) -> float:
     return max(0.0, min(1.0, round(x, 3)))
