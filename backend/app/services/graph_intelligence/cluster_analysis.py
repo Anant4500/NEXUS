@@ -80,7 +80,9 @@ def analyze_clusters(graph: ConfirmedGraph,
 
         key_bridge = None
         if bridges_by_node:
-            best = max((bridges_by_node[n] for n in comp if n in bridges_by_node),
+            # Going through the bridges, not the members: these are a set, whose
+            # order changes with every start. Of equal scores the first bridge counts.
+            best = max((b for n, b in bridges_by_node.items() if n in comp),
                        key=lambda b: b["bridge_score"], default=None)
             key_bridge = best
 

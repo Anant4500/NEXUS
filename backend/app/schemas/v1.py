@@ -797,6 +797,7 @@ class ChainRelationshipRef(BaseModel):
 
 class ChainClaimRef(BaseModel):
     id: int
+    subject_entity: ChainEntityRef | None = None
     predicate: str
     object_value: str | None = None
     object_entity: ChainEntityRef | None = None

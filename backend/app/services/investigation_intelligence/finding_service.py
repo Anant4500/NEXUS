@@ -452,9 +452,11 @@ def _chain_relationship(r: Relationship, entities: dict[int, Entity], doc_names:
 
 
 def _chain_claim(c: EvidenceClaim, entities: dict[int, Entity], places: dict[int, Location]) -> dict:
-    obj, place = entities.get(c.object_entity_id), places.get(c.location_id)
+    subject, obj = entities.get(c.subject_entity_id), entities.get(c.object_entity_id)
+    place = places.get(c.location_id)
     return {
         "id": c.id,
+        "subject_entity": entity_ref(subject) if subject else None,
         "predicate": c.predicate,
         "object_value": c.object_value,
         "object_entity": entity_ref(obj) if obj else None,

@@ -423,6 +423,14 @@ def store_file(validated: ValidatedUpload, case_id: int, document_id: int) -> st
     return relative
 
 
+def open_file(key: str | None) -> io.BytesIO:
+    """The stored bytes. Documents of the demonstration cases are only
+    described and have no key; that is a missing file like any other."""
+    if not key:
+        raise StorageError("no file was stored for this document")
+    return get_storage().open(key)
+
+
 def delete_file(key: str | None) -> None:
     if not key:
         return

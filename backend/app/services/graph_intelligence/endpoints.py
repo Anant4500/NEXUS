@@ -11,7 +11,8 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...models import Case, Entity
+from ...models import Case
+from ..case_access import require_entity
 from .finding_service import build_graphs
 from .graph_builder import merged_reach
 from .metrics import compute_metrics
@@ -24,24 +25,6 @@ from .cross_case_analysis import analyze_cross_case
 def _case_numbers(db: Session) -> dict[int, str]:
     return {c.id: c.case_number for c in
             db.execute(select(Case)).scalars().all()}
-
-
-def _require_entity(db: Session, case_id: int, entity_id: int) -> Entity:
-    from ...core.errors import ApiError, not_found
-    from ...models import EntityCandidate
-    entity = db.get(Entity, entity_id)
-    if entity is not None and entity.case_id == case_id:
-        return entity
-    # The id may be an EXTRACTION CANDIDATE — analysis runs on confirmed
-    # data only, so say exactly that instead of a bare 404.
-    cand = db.get(EntityCandidate, entity_id)
-    if cand is not None and cand.case_id == case_id:
-        raise ApiError("ENTITY_NOT_CONFIRMED",
-                       f"Entity id {entity_id} is an extraction candidate "
-                       f"(status {cand.status}), not a confirmed entity. "
-                       f"Analysis uses confirmed entities only.", 400)
-    not_found("ENTITY_NOT_FOUND",
-              f"Entity {entity_id} not found in this case.")
 
 
 def get_metrics(db: Session, case_id: int, visible_ids: set[int]) -> dict:
@@ -125,8 +108,8 @@ def get_cross_case(db: Session, case_id: int, visible_ids: set[int]) -> dict:
 def get_paths(db: Session, case_id: int, source_entity_id: int,
               target_entity_id: int, max_depth: int, max_paths: int) -> dict:
     from ...core.errors import ApiError
-    source = _require_entity(db, case_id, source_entity_id)
-    target = _require_entity(db, case_id, target_entity_id)
+    source = require_entity(db, case_id, source_entity_id, "Analysis")
+    target = require_entity(db, case_id, target_entity_id, "Analysis")
     if source.id == target.id:
         raise ApiError("INVALID_PATH_REQUEST",
                        "Source and target must be two different entities.", 400)

@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.errors import ApiError, not_found
-from ..models import Case, CaseMember, Document, User
+from ..models import Case, CaseMember, Document, Entity, EntityCandidate, User
 from ..security.rbac import CurrentUser
 
 LEAD = "LEAD"
@@ -59,6 +59,25 @@ def require_document_access(db: Session, document_id: int, current: CurrentUser,
             or not can_access_case(db, doc.case, current.user)):
         not_found("DOCUMENT_NOT_FOUND", f"No document with id {document_id}.")
     return doc
+
+
+def require_entity(db: Session, case_id: int, entity_id: int, user_of_it: str) -> Entity:
+    """The accepted entity of this case. ``user_of_it`` opens the sentence that
+    says who needs an accepted one ("Analysis uses confirmed entities only").
+
+    Items to review and accepted entities are numbered separately. An entity of
+    another case is therefore simply not found, also when an item of this case
+    happens to have the same number."""
+    entity = db.get(Entity, entity_id)
+    if entity is not None and entity.case_id == case_id:
+        return entity
+    item = db.get(EntityCandidate, entity_id) if entity is None else None
+    if item is not None and item.case_id == case_id:
+        raise ApiError("ENTITY_NOT_CONFIRMED",
+                       f"Entity id {entity_id} is an extraction candidate "
+                       f"(status {item.status}), not a confirmed entity. "
+                       f"{user_of_it} uses confirmed entities only.", 400)
+    not_found("ENTITY_NOT_FOUND", f"Entity {entity_id} not found in this case.")
 
 
 def accessible_case_ids(db: Session, user: User) -> list[int] | None:

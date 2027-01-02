@@ -18,14 +18,15 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..core.errors import ApiError, not_found
 from .entity_resolution import normalize_multilingual
-from ..models import (Case, Entity, EntityCandidate, Evidence,
-                      EvidenceClaim, GraphFinding, Location, Relationship,
+from ..models import (Case, Entity, Evidence, EvidenceClaim,
+                      GraphFinding, Location, Relationship,
                       TimelineEvent)
 from ..repositories.case_repository import entity_ref, rows_by_id
 from ..repositories.document_repository import filenames
+from .case_access import require_entity
 from .case_analysis import _stage4_state
+from .graph_intelligence.finding_service import load_accepted_candidates, load_evidence_index
 
 _UTC = timezone.utc
 _MIN_UTC = datetime.min.replace(tzinfo=_UTC)
@@ -36,24 +37,6 @@ def _ts_key(t: datetime | None):
     if t is None:
         return (True, _MIN_UTC)
     return (False, t.astimezone(_UTC))
-
-
-def _require_entity(db: Session, case_id: int, entity_id: int) -> Entity:
-    entity = db.get(Entity, entity_id)
-    if entity is not None:
-        if entity.case_id == case_id:
-            return entity
-        # A confirmed entity from another case is simply not in this case —
-        # case-scoped isolation (do NOT fall through to the candidate check,
-        # which shares the id space and would misreport a 400).
-        not_found("ENTITY_NOT_FOUND", f"Entity {entity_id} not found in this case.")
-    cand = db.get(EntityCandidate, entity_id)
-    if cand is not None and cand.case_id == case_id:
-        raise ApiError("ENTITY_NOT_CONFIRMED",
-                       f"Entity id {entity_id} is an extraction candidate "
-                       f"(status {cand.status}), not a confirmed entity. "
-                       "The profile uses confirmed entities only.", 400)
-    not_found("ENTITY_NOT_FOUND", f"Entity {entity_id} not found in this case.")
 
 
 @dataclass
@@ -119,10 +102,12 @@ def _connection(r: Relationship, entity_id: int, peer: Entity | None) -> dict:
     }
 
 
-def _claims_out(claims: list[EvidenceClaim], objects: dict[int, Entity], places: _Places) -> list[dict]:
+def _claims_out(claims: list[EvidenceClaim], subjects: dict[int, Entity], objects: dict[int, Entity],
+                places: _Places) -> list[dict]:
     """Dated claims first, in the order of their time."""
     return [{
         "id": c.id,
+        "subject_entity": entity_ref(subjects[c.subject_entity_id]) if c.subject_entity_id in subjects else None,
         "predicate": c.predicate,
         "object_value": c.object_value,
         "object_entity": entity_ref(objects[c.object_entity_id]) if c.object_entity_id in objects else None,
@@ -187,6 +172,15 @@ def _findings_out(db: Session, case_id: int, entity_id: int, version: str) -> li
     return sorted(out, key=lambda f: (f["stale"], f["id"]))
 
 
+def _own_evidence(db: Session, case_id: int, entity_id: int, rels: list[Relationship]) -> set[int]:
+    """What was written down when the entity and its links were accepted, one
+    row for every file that names them."""
+    index = load_evidence_index(db, [case_id])
+    items = load_accepted_candidates(db, [case_id]).get(entity_id, [])
+    return {i for key in (*(f"candidate:{c}" for c in items), *(f"relationship:{r.id}" for r in rels))
+            for i in index.get(key, [])}
+
+
 def _metrics(degree: int, documents: int, stamps: list[datetime]) -> dict:
     first, last = (min(stamps), max(stamps)) if stamps else (None, None)
     return {
@@ -199,7 +193,7 @@ def _metrics(degree: int, documents: int, stamps: list[datetime]) -> dict:
 
 
 def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
-    entity = _require_entity(db, case.id, entity_id)
+    entity = require_entity(db, case.id, entity_id, "The profile")
     state = _stage4_state(db, case)
 
     # ---------------- what the case holds about it (confirmed data only) --
@@ -219,10 +213,12 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
     # ---------------- the rows these point to ------------------------------
     peers = rows_by_id(db, Entity, {_other_end(r, entity.id) for r in rels} - {entity.id})
     objects = rows_by_id(db, Entity, {c.object_entity_id for c in claims if c.object_entity_id})
+    subjects = rows_by_id(db, Entity, {c.subject_entity_id for c in mentions if c.subject_entity_id})
     connections = sorted((_connection(r, entity.id, peers.get(_other_end(r, entity.id))) for r in rels),
                          key=lambda c: (c["direction"], c["relationship_type"], c["relationship_id"]))
     sources = [c["provenance"] for c in connections]
     evidence = rows_by_id(db, Evidence, {
+        *_own_evidence(db, case.id, entity.id, rels),
         *(s["evidence_id"] for s in sources if s["evidence_id"]),
         *(c.evidence_id for c in mentions),
         *(ev.evidence_id for ev in events if ev.evidence_id)})
@@ -248,9 +244,9 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
              "description": e.description, "confidence": e.confidence,
              "document_id": e.document_id,
              "document": doc_names.get(e.document_id) if e.document_id else None,
-             "claims": _claims_out(claims_by_evidence.get(e.id, []), objects, places)}
+             "claims": _claims_out(claims_by_evidence.get(e.id, []), subjects, objects, places)}
             for _, e in sorted(evidence.items())],
-        "claims": _claims_out(claims, objects, places),
+        "claims": _claims_out(claims, subjects, objects, places),
         "events": _events_out(events, claims, places),
         "locations": places.listed(),
         "findings": _findings_out(db, case.id, entity.id, state["graph_version"]),

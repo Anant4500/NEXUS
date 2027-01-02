@@ -104,11 +104,11 @@ def download_document(case_id: int, document_id: int,
     Enforces case access, reads bytes through the configured ObjectStorage backend,
     and streams with proper MIME type and Content-Disposition header."""
     doc = case_access.require_document_access(db, document_id, current, case_id=case_id)
-    from ...core.storage import get_storage, StorageError
+    from ...core.storage import StorageError, open_file
     from fastapi.responses import StreamingResponse
     import urllib.parse
     try:
-        stream = get_storage().open(doc.storage_path)
+        stream = open_file(doc.storage_path)
     except StorageError:
         not_found("DOCUMENT_FILE_MISSING", "Stored document file is missing.")
     safe_filename = urllib.parse.quote(doc.filename)

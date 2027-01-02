@@ -85,10 +85,11 @@ def test_the_page_of_a_person(rows):
     # dated before undated; a claim about him is under the evidence only
     assert [c["id"] for c in page["claims"]] == [r["was_at"].id, r["elsewhere"].id]
     assert page["claims"][0] == {
-        "id": r["was_at"].id, "predicate": "was_at", "object_value": None, "object_entity": ref(r["pune"]),
+        "id": r["was_at"].id, "subject_entity": ref(r["ravi"]), "predicate": "was_at", "object_value": None, "object_entity": ref(r["pune"]),
         "event_time": TEN.isoformat(), "original_text": "Ravi was in Pune", "language": "en", "location": "Pune Test"}
     assert [(e["id"], e["document"], [c["id"] for c in e["claims"]]) for e in page["evidence"]] == [
         (r["paper"].id, "note.txt", [r["was_at"].id, r["elsewhere"].id, r["about_him"].id]), (r["loose"].id, None, [])]
+    assert page["evidence"][0]["claims"][2]["subject_entity"] == ref(r["mira"])
     # only his own claims know the entity they speak of
     assert page["evidence"][0]["claims"][2]["object_entity"] is None
 
