@@ -467,6 +467,7 @@ Two questions for every address of a case: the **role** (`require_roles`, a ladd
 ### 7.5 Two people at once
 
 - One analysis at a time per case (`one_at_a_time` in `backend/app/core/case_lock.py`), with PostgreSQL also across servers.
+- Requests that are too long, and changes asked for by other websites, are refused before anything else sees them (`backend/app/core/guard.py`).
 - PyMuPDF is used by one thread at a time (`backend/app/core/pdf_lock.py`); two would crash the program.
 - Screens ask for news every 10 to 30 seconds while they are visible (`src/hooks/useAutoRefresh.js`).
 

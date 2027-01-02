@@ -19,11 +19,14 @@ What protects the data and the people in it today, what is still missing, and wh
 - After 5 wrong attempts for an e-mail address there is a pause of up to 15 minutes.
 - A sign-in ends after 12 hours. A changed password or a switched-off account ends it at once, on every device.
 - The sign-in cookie cannot be read by scripts and is not sent by other websites. The database holds only a hash of it.
+- Other web pages can neither read from NEXUS nor change anything in it, also not pages that run on the same computer.
 - The first administrator is created on the server, never on the website.
 
 **The files**
 
 - Only known file types are accepted, their content has to match the name, and they are limited to 25 MB.
+- Files made to stop the server are refused: pictures that unpack to more than 80 million dots, and PDFs with more than 300 scanned pages.
+- In a closed case no file can be deleted and nothing accepted or rejected any more.
 - Every file and every report has a SHA-256 fingerprint, taken on arrival. Reports are kept unchanged.
 - Browsers and proxies are told to keep no copies of case data.
 
@@ -47,6 +50,7 @@ What protects the data and the people in it today, what is still missing, and wh
 | **Encryption of the stored data** | Whoever gets the folder `backend/local_data` or a backup can read everything. Until this is solved, encrypt the whole disk (BitLocker) |
 | **A second factor for signing in** | A stolen password is enough |
 | **Protection against harmful files** | Uploads are not scanned for viruses |
+| **Protection against a flood of requests** | Somebody on the internet can keep the server busy with sign-in attempts for ever new addresses. The web server in front of NEXUS has to limit that |
 | **Deleting on schedule** | Nothing is removed after a time limit. There is no button that erases a case or a person, or closes a case |
 | **Automatic backups** | Somebody has to make them ([Setup](SETUP.md#your-data-and-backups)) |
 | **A map of its own** | The map server sees which area somebody looks at. It can be switched off |
