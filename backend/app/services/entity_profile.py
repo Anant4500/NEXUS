@@ -12,6 +12,7 @@ mark it stale (work item E).
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -22,7 +23,7 @@ from .entity_resolution import normalize_multilingual
 from ..models import (Case, Entity, EntityCandidate, Evidence,
                       EvidenceClaim, GraphFinding, Location, Relationship,
                       TimelineEvent)
-from ..repositories.case_repository import entity_ref
+from ..repositories.case_repository import entity_ref, rows_by_id
 from ..repositories.document_repository import filenames
 from .case_analysis import _stage4_state
 
@@ -55,212 +56,185 @@ def _require_entity(db: Session, case_id: int, entity_id: int) -> Entity:
     not_found("ENTITY_NOT_FOUND", f"Entity {entity_id} not found in this case.")
 
 
-def _location_rows(db: Session, case_id: int) -> dict[str, Location]:
-    """normalized name -> Location row (the same documented join rule the
-    geospatial engine uses — coordinates are only ever read from rows)."""
-    out: dict[str, Location] = {}
-    for loc in db.scalars(select(Location).where(
-            Location.case_id == case_id)).all():
-        key = normalize_multilingual(loc.name or "")
-        if key:
-            out.setdefault(key, loc)
-    return out
+@dataclass
+class _Places:
+    """The places of one entity, each of them once.
 
+    Coordinates only ever come from the Location rows of the case. Those are
+    found by their normalized name, the same rule the geospatial engine uses;
+    of several rows with one name the first counts."""
+    rows: dict[str, Location]
+    found: dict[str, dict] = field(default_factory=dict)
 
-def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
-    entity = _require_entity(db, case.id, entity_id)
-    state = _stage4_state(db, case)
-    version = state["graph_version"]
+    def __post_init__(self) -> None:
+        self._by_id = {row.id: row for row in self.rows.values()}
 
-    # ---------------- connections (confirmed edges only) ----------------
-    rels = db.scalars(select(Relationship).where(
-        Relationship.case_id == case.id,
-        (Relationship.source_entity_id == entity.id)
-        | (Relationship.target_entity_id == entity.id))).all()
-    peer_ids = ({r.source_entity_id for r in rels}
-                | {r.target_entity_id for r in rels}) - {entity.id}
-    peers = {e.id: e for e in db.scalars(select(Entity).where(
-        Entity.id.in_(sorted(peer_ids)))).all()} if peer_ids else {}
+    @classmethod
+    def of_case(cls, db: Session, case_id: int) -> "_Places":
+        rows: dict[str, Location] = {}
+        for loc in db.scalars(select(Location).where(Location.case_id == case_id)):
+            key = normalize_multilingual(loc.name or "")
+            if key:
+                rows.setdefault(key, loc)
+        return cls(rows)
 
-    doc_ids: set[int] = set()
-    ev_ids: set[int] = set()
-    connections = []
-    for r in rels:
-        outgoing = r.source_entity_id == entity.id
-        peer_id = r.target_entity_id if outgoing else r.source_entity_id
-        peer = peers.get(peer_id)
-        meta = r.meta or {}
-        prov_doc = meta.get("source_document_id")
-        if prov_doc:
-            doc_ids.add(prov_doc)
-        ev = meta.get("source_evidence_id")
-        if ev:
-            ev_ids.add(ev)
-        connections.append({
-            "relationship_id": r.id,
-            "relationship_type": r.relationship_type,
-            "direction": "outgoing" if outgoing else "incoming",
-            "confidence": r.confidence,
-            "peer": entity_ref(peer) if peer else None,
-            "provenance": {
-                "document_id": prov_doc,
-                "location": meta.get("source_location"),
-                "snippet": meta.get("source_snippet"),
-                "extraction_method": meta.get("extraction_method"),
-                "evidence_id": ev,
-            },
-        })
-    connections.sort(key=lambda c: (c["direction"], c["relationship_type"],
-                                    c["relationship_id"]))
+    def name_of(self, location_id: int | None) -> str | None:
+        row = self._by_id.get(location_id)
+        return row.name if row else None
 
-    # ---------------- claims touching this entity -------------------------
-    claims = db.scalars(select(EvidenceClaim).where(
-        EvidenceClaim.case_id == case.id,
-        EvidenceClaim.subject_entity_id == entity.id)).all()
-    touching = db.scalars(select(EvidenceClaim).where(
-        EvidenceClaim.case_id == case.id,
-        (EvidenceClaim.subject_entity_id == entity.id)
-        | (EvidenceClaim.object_entity_id == entity.id))).all()
-    for c in touching:
-        ev_ids.add(c.evidence_id)
-
-    claim_obj_ids = {c.object_entity_id for c in claims if c.object_entity_id}
-    claim_objs = {e.id: e for e in db.scalars(select(Entity).where(
-        Entity.id.in_(sorted(claim_obj_ids)))).all()} if claim_obj_ids else {}
-
-    # ---------------- evidence rows that back this entity -----------------
-    events = db.scalars(select(TimelineEvent).where(
-        TimelineEvent.case_id == case.id,
-        TimelineEvent.entity_id == entity.id)).all()
-    for ev in events:
-        if ev.evidence_id:
-            ev_ids.add(ev.evidence_id)
-
-    evidence_rows = {e.id: e for e in db.scalars(select(Evidence).where(
-        Evidence.id.in_(sorted(ev_ids)))).all()} if ev_ids else {}
-    for e in evidence_rows.values():
-        if e.document_id:
-            doc_ids.add(e.document_id)
-    doc_names = filenames(db, sorted(doc_ids))
-
-    claims_by_ev: dict[int, list[EvidenceClaim]] = {}
-    for c in touching:
-        claims_by_ev.setdefault(c.evidence_id, []).append(c)
-
-    # ---------------- locations -------------------------------------------
-    loc_rows = _location_rows(db, case.id)
-    locations: dict[str, dict] = {}
-
-    def _note_location(name: str | None) -> None:
-        if not name:
-            return
-        key = normalize_multilingual(name)
+    def note(self, name: str | None) -> None:
+        key = normalize_multilingual(name) if name else None
         if not key:
             return
-        row = loc_rows.get(key)
-        entry = locations.setdefault(key, {
+        row = self.rows.get(key)
+        self.found.setdefault(key, {
             "name": row.name if row else name,
             "latitude": row.latitude if row else None,
             "longitude": row.longitude if row else None,
         })
-        if row:  # a confirmed Location row wins over raw claim text
-            entry["name"] = row.name
 
-    if entity.entity_type == "location":
-        _note_location(entity.canonical_name)
-    for c in touching:
-        if c.location_id:
-            row = next((l for l in loc_rows.values()
-                        if l.id == c.location_id), None)
-            _note_location(row.name if row else None)
-        elif c.predicate in ("was_at", "present_at", "located_at"):
-            obj = claim_objs.get(c.object_entity_id)
-            _note_location(obj.canonical_name if obj else c.object_value)
-    for c in claims:
-        if c.location_id:
-            row = next((l for l in loc_rows.values()
-                        if l.id == c.location_id), None)
-            _note_location(row.name if row else None)
-    for r in rels:
-        if r.relationship_type == "LOCATED_AT":
-            peer_id = r.target_entity_id if r.source_entity_id == entity.id \
-                else r.source_entity_id
-            peer = peers.get(peer_id)
-            if peer is not None and peer.entity_type == "location":
-                _note_location(peer.canonical_name)
+    def listed(self) -> list[dict]:
+        return sorted(self.found.values(), key=lambda place: place["name"])
 
-    # ---------------- timeline events + time span -------------------------
-    events_out = []
-    stamps: list[datetime] = []
-    for c in claims:
-        if c.event_time:
-            stamps.append(c.event_time)
-    for ev in sorted(events, key=lambda e: _ts_key(e.timestamp) + (e.id,)):
-        if ev.timestamp:
-            stamps.append(ev.timestamp)
-        loc = None
-        if ev.location_id:
-            row = next((l for l in loc_rows.values()
-                        if l.id == ev.location_id), None)
-            loc = row.name if row else None
-            _note_location(loc)
-        events_out.append({
-            "id": ev.id,
-            "event_type": ev.event_type,
-            "timestamp": ev.timestamp.isoformat() if ev.timestamp else None,
-            "location": loc,
-            "description": ev.description,
-            "evidence_id": ev.evidence_id,
-        })
 
+def _other_end(r: Relationship, entity_id: int) -> int:
+    return r.target_entity_id if r.source_entity_id == entity_id else r.source_entity_id
+
+
+def _connection(r: Relationship, entity_id: int, peer: Entity | None) -> dict:
+    meta = r.meta or {}
+    return {
+        "relationship_id": r.id,
+        "relationship_type": r.relationship_type,
+        "direction": "outgoing" if r.source_entity_id == entity_id else "incoming",
+        "confidence": r.confidence,
+        "peer": entity_ref(peer) if peer else None,
+        "provenance": {
+            "document_id": meta.get("source_document_id"),
+            "location": meta.get("source_location"),
+            "snippet": meta.get("source_snippet"),
+            "extraction_method": meta.get("extraction_method"),
+            "evidence_id": meta.get("source_evidence_id"),
+        },
+    }
+
+
+def _claims_out(claims: list[EvidenceClaim], objects: dict[int, Entity], places: _Places) -> list[dict]:
+    """Dated claims first, in the order of their time."""
+    return [{
+        "id": c.id,
+        "predicate": c.predicate,
+        "object_value": c.object_value,
+        "object_entity": entity_ref(objects[c.object_entity_id]) if c.object_entity_id in objects else None,
+        "event_time": c.event_time.isoformat() if c.event_time else None,
+        "original_text": c.original_text,
+        "language": c.language,
+        "location": places.name_of(c.location_id),
+    } for c in sorted(claims, key=lambda c: _ts_key(c.event_time) + (c.id,))]
+
+
+def _events_out(events: list[TimelineEvent], claims: list[EvidenceClaim], places: _Places) -> list[dict]:
+    out = [{
+        "id": ev.id,
+        "event_type": ev.event_type,
+        "timestamp": ev.timestamp.isoformat() if ev.timestamp else None,
+        "location": places.name_of(ev.location_id),
+        "description": ev.description,
+        "evidence_id": ev.evidence_id,
+    } for ev in events]
     # sightings from statements; -id, because they are kept as claims
-    for c in claims:
-        if c.event_time:
-            place = next((l.name for l in loc_rows.values() if l.id == c.location_id), c.object_value)
-            events_out.append({"id": -c.id, "event_type": "sighting", "timestamp": c.event_time.isoformat(),
-                               "location": place, "description": c.original_text, "evidence_id": c.evidence_id})
-    events_out.sort(key=lambda e: (e["timestamp"] is None, e["timestamp"] or "", e["id"]))
+    out += [{
+        "id": -c.id,
+        "event_type": "sighting",
+        "timestamp": c.event_time.isoformat(),
+        "location": places.name_of(c.location_id) or c.object_value,
+        "description": c.original_text,
+        "evidence_id": c.evidence_id,
+    } for c in claims if c.event_time]
+    return sorted(out, key=lambda e: (e["timestamp"] is None, e["timestamp"] or "", e["id"]))
 
-    def _claim_out(c: EvidenceClaim) -> dict:
-        obj = claim_objs.get(c.object_entity_id)
-        loc = None
+
+def _note_places(places: _Places, entity: Entity, rels: list[Relationship], peers: dict[int, Entity],
+                 mentions: list[EvidenceClaim], objects: dict[int, Entity], events: list[TimelineEvent]) -> None:
+    """Every place the entity is connected with. The order matters only for a
+    name without a Location row: it is shown as it was first met."""
+    if entity.entity_type == "location":
+        places.note(entity.canonical_name)
+    for c in mentions:
         if c.location_id:
-            row = next((l for l in loc_rows.values()
-                        if l.id == c.location_id), None)
-            loc = row.name if row else None
-        return {
-            "id": c.id,
-            "predicate": c.predicate,
-            "object_value": c.object_value,
-            "object_entity": entity_ref(obj) if obj else None,
-            "event_time": c.event_time.isoformat() if c.event_time else None,
-            "original_text": c.original_text,
-            "language": c.language,
-            "location": loc,
-        }
+            places.note(places.name_of(c.location_id))
+        elif c.predicate in ("was_at", "present_at", "located_at"):
+            obj = objects.get(c.object_entity_id)
+            places.note(obj.canonical_name if obj else c.object_value)
+    for r in rels:
+        peer = peers.get(_other_end(r, entity.id))
+        if r.relationship_type == "LOCATED_AT" and peer is not None and peer.entity_type == "location":
+            places.note(peer.canonical_name)
+    for ev in events:
+        places.note(places.name_of(ev.location_id))
 
-    claims_out = [_claim_out(c) for c in
-                  sorted(claims, key=lambda c: _ts_key(c.event_time) + (c.id,))]
 
-    # ---------------- findings involving this entity ----------------------
-    findings_rows = db.scalars(select(GraphFinding).where(
-        GraphFinding.case_id == case.id)).all()
-    findings_out = [{
+def _findings_out(db: Session, case_id: int, entity_id: int, version: str) -> list[dict]:
+    rows = db.scalars(select(GraphFinding).where(GraphFinding.case_id == case_id))
+    out = [{
         "id": f.id,
         "finding_type": f.finding_type,
         "title": f.title,
         "graph_version": f.graph_version,
         "stale": f.graph_version != version,
         "status": f.status,
-    } for f in findings_rows
-        if entity.id in (f.involved_entity_ids or [])]
-    findings_out.sort(key=lambda f: (f["stale"], f["id"]))
+    } for f in rows if entity_id in (f.involved_entity_ids or [])]
+    return sorted(out, key=lambda f: (f["stale"], f["id"]))
 
-    # ---------------- metrics ----------------------------------------------
-    first_seen = min(stamps) if stamps else None
-    last_seen = max(stamps) if stamps else None
-    span = (round((last_seen - first_seen).total_seconds() / 3600.0, 2)
-            if first_seen and last_seen else None)
+
+def _metrics(degree: int, documents: int, stamps: list[datetime]) -> dict:
+    first, last = (min(stamps), max(stamps)) if stamps else (None, None)
+    return {
+        "degree": degree,
+        "documents": documents,
+        "first_seen": first.isoformat() if first else None,
+        "last_seen": last.isoformat() if last else None,
+        "time_span_hours": round((last - first).total_seconds() / 3600.0, 2) if stamps else None,
+    }
+
+
+def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
+    entity = _require_entity(db, case.id, entity_id)
+    state = _stage4_state(db, case)
+
+    # ---------------- what the case holds about it (confirmed data only) --
+    rels = db.scalars(select(Relationship).where(
+        Relationship.case_id == case.id,
+        (Relationship.source_entity_id == entity.id)
+        | (Relationship.target_entity_id == entity.id))).all()
+    mentions = db.scalars(select(EvidenceClaim).where(
+        EvidenceClaim.case_id == case.id,
+        (EvidenceClaim.subject_entity_id == entity.id)
+        | (EvidenceClaim.object_entity_id == entity.id))).all()
+    claims = [c for c in mentions if c.subject_entity_id == entity.id]
+    events = sorted(db.scalars(select(TimelineEvent).where(
+        TimelineEvent.case_id == case.id, TimelineEvent.entity_id == entity.id)),
+        key=lambda e: _ts_key(e.timestamp) + (e.id,))
+
+    # ---------------- the rows these point to ------------------------------
+    peers = rows_by_id(db, Entity, {_other_end(r, entity.id) for r in rels} - {entity.id})
+    objects = rows_by_id(db, Entity, {c.object_entity_id for c in claims if c.object_entity_id})
+    connections = sorted((_connection(r, entity.id, peers.get(_other_end(r, entity.id))) for r in rels),
+                         key=lambda c: (c["direction"], c["relationship_type"], c["relationship_id"]))
+    sources = [c["provenance"] for c in connections]
+    evidence = rows_by_id(db, Evidence, {
+        *(s["evidence_id"] for s in sources if s["evidence_id"]),
+        *(c.evidence_id for c in mentions),
+        *(ev.evidence_id for ev in events if ev.evidence_id)})
+    doc_names = filenames(db, sorted({
+        *(s["document_id"] for s in sources if s["document_id"]),
+        *(e.document_id for e in evidence.values() if e.document_id)}))
+    claims_by_evidence: dict[int, list[EvidenceClaim]] = {}
+    for c in mentions:
+        claims_by_evidence.setdefault(c.evidence_id, []).append(c)
+
+    places = _Places.of_case(db, case.id)
+    _note_places(places, entity, rels, peers, mentions, objects, events)
 
     return {
         "entity": {"id": entity.id, "case_id": entity.case_id,
@@ -273,25 +247,14 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
             {"id": e.id, "evidence_type": e.evidence_type,
              "description": e.description, "confidence": e.confidence,
              "document_id": e.document_id,
-             "document": doc_names.get(e.document_id)
-             if e.document_id else None,
-             "claims": [_claim_out(c) for c in
-                        sorted(claims_by_ev.get(e.id, []),
-                               key=lambda c: _ts_key(c.event_time) + (c.id,))]
-            } for e in sorted(evidence_rows.values(), key=lambda e: e.id)],
-        "claims": claims_out,
-        "events": events_out,
-        "locations": [locations[k] for k in
-                      sorted(locations, key=lambda k: locations[k]["name"])],
-        "findings": findings_out,
-        "metrics": {"degree": len(rels),
-                    "documents": len(doc_names),
-                    "first_seen": first_seen.isoformat()
-                    if first_seen else None,
-                    "last_seen": last_seen.isoformat() if last_seen else None,
-                    "time_span_hours": span},
-        "analysis": {"state": state["state"],
-                     "graph_version": version,
-                     "reason": state["reason"],
-                     "analyzed": state["analyzed"]},
+             "document": doc_names.get(e.document_id) if e.document_id else None,
+             "claims": _claims_out(claims_by_evidence.get(e.id, []), objects, places)}
+            for _, e in sorted(evidence.items())],
+        "claims": _claims_out(claims, objects, places),
+        "events": _events_out(events, claims, places),
+        "locations": places.listed(),
+        "findings": _findings_out(db, case.id, entity.id, state["graph_version"]),
+        "metrics": _metrics(len(rels), len(doc_names), [
+            *(c.event_time for c in claims if c.event_time), *(ev.timestamp for ev in events if ev.timestamp)]),
+        "analysis": {key: state[key] for key in ("state", "graph_version", "reason", "analyzed")},
     }

@@ -104,6 +104,14 @@ def counts(db: Session, case_ids: list[int]) -> dict[int, dict[str, int]]:
     return out
 
 
+def rows_by_id(db: Session, model, ids) -> dict:
+    """id -> row. Ids without a row are simply not in it."""
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    return {row.id: row for row in db.scalars(select(model).where(model.id.in_(wanted)))}
+
+
 def count_rows(db: Session, model, *where) -> int:
     """How many rows there are. The database counts; nothing is loaded."""
     return db.scalar(select(func.count()).select_from(model).where(*where))

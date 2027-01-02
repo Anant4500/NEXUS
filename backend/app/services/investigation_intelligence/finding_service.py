@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth_service import record_audit
-from ...repositories.case_repository import entity_ref
+from ...repositories.case_repository import entity_ref, rows_by_id
 from ...repositories.document_repository import filenames
 from ...core.case_lock import one_at_a_time
 from ...core.errors import ApiError, not_found
@@ -431,6 +431,52 @@ def list_findings_by_type(db: Session, case: Case, finding_type: str,
 
 # ------------------------------------------------------------------ P2-B
 
+def _chain_relationship(r: Relationship, entities: dict[int, Entity], doc_names: dict[int, str]) -> dict:
+    meta = r.meta or {}
+    source, target = entities.get(r.source_entity_id), entities.get(r.target_entity_id)
+    return {
+        "id": r.id,
+        "relationship_type": r.relationship_type,
+        "confidence": r.confidence,
+        "source": entity_ref(source) if source else None,
+        "target": entity_ref(target) if target else None,
+        "provenance": {
+            "document_id": meta.get("source_document_id"),
+            "document": doc_names.get(meta.get("source_document_id")),
+            "location": meta.get("source_location"),
+            "snippet": meta.get("source_snippet"),
+            "extraction_method": meta.get("extraction_method"),
+            "evidence_id": meta.get("source_evidence_id"),
+        },
+    }
+
+
+def _chain_claim(c: EvidenceClaim, entities: dict[int, Entity], places: dict[int, Location]) -> dict:
+    obj, place = entities.get(c.object_entity_id), places.get(c.location_id)
+    return {
+        "id": c.id,
+        "predicate": c.predicate,
+        "object_value": c.object_value,
+        "object_entity": entity_ref(obj) if obj else None,
+        "event_time": c.event_time.isoformat() if c.event_time else None,
+        "original_text": c.original_text,
+        "language": c.language,
+        "location": place.name if place else None,
+    }
+
+
+def _chain_evidence(ev: Evidence, claims: list[dict], doc_names: dict[int, str]) -> dict:
+    return {
+        "id": ev.id,
+        "evidence_type": ev.evidence_type,
+        "description": ev.description,
+        "confidence": ev.confidence,
+        "document_id": ev.document_id,
+        "document": doc_names.get(ev.document_id) if ev.document_id else None,
+        "claims": claims,
+    }
+
+
 def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
     """Phase 2 (work item B): resolve a finding to its full evidence chain.
 
@@ -448,132 +494,36 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
                   f"Finding {finding_id} not found in case {case.id}.")
     version = compute_stage4_version(load_stage4_data(db, case.id))
 
-    entity_ids = list(dict.fromkeys(f.involved_entity_ids or []))
-    rel_ids = list(dict.fromkeys(f.supporting_relationship_ids or []))
-    ev_ids = list(dict.fromkeys(f.supporting_evidence_ids or []))
+    # ---------------- what the finding names, each once, in its order ------
+    entity_ids, rel_ids, ev_ids = (list(dict.fromkeys(ids or [])) for ids in (
+        f.involved_entity_ids, f.supporting_relationship_ids, f.supporting_evidence_ids))
+    rels = rows_by_id(db, Relationship, rel_ids)
+    evidence = rows_by_id(db, Evidence, ev_ids)
+    claims = db.scalars(select(EvidenceClaim).where(
+        EvidenceClaim.evidence_id.in_(list(evidence)))).all() if evidence else []
 
-    entities = {}
-    if entity_ids:
-        entities = {e.id: e for e in
-                    db.scalars(select(Entity).where(
-                        Entity.id.in_(entity_ids))).all()}
-    rels = {}
-    if rel_ids:
-        rels = {r.id: r for r in
-                db.scalars(select(Relationship).where(
-                    Relationship.id.in_(rel_ids))).all()}
-    evids = {}
-    if ev_ids:
-        evids = {e.id: e for e in
-                 db.scalars(select(Evidence).where(
-                     Evidence.id.in_(ev_ids))).all()}
+    # ---------------- and the rows those point to --------------------------
+    entities = rows_by_id(db, Entity, {
+        *entity_ids,
+        *(i for r in rels.values() for i in (r.source_entity_id, r.target_entity_id)),
+        *(i for c in claims for i in (c.subject_entity_id, c.object_entity_id) if i)})
+    doc_names = filenames(db, sorted({i for i in (
+        *(ev.document_id for ev in evidence.values()),
+        *((r.meta or {}).get("source_document_id") for r in rels.values())) if i}))
+    places = rows_by_id(db, Location, {c.location_id for c in claims if c.location_id})
 
-    missing: list[str] = []
-    for i in entity_ids:
-        if i not in entities:
-            missing.append(f"entity {i} is referenced but no longer exists")
-    for i in rel_ids:
-        if i not in rels:
-            missing.append(f"relationship {i} is referenced but no longer exists")
-    for i in ev_ids:
-        if i not in evids:
-            missing.append(f"evidence {i} is referenced but no longer exists")
-
-    # claims under the finding's evidence rows
-    claims: dict[int, list[EvidenceClaim]] = {}
-    if evids:
-        crows = db.scalars(select(EvidenceClaim).where(
-            EvidenceClaim.evidence_id.in_(list(evids)))).all()
-        for c in crows:
-            claims.setdefault(c.evidence_id, []).append(c)
-
-    # every entity id the chain must name: involved + relationship
-    # endpoints + claim subjects/objects
-    ent_ids = set(entity_ids)
-    for r in rels.values():
-        ent_ids.add(r.source_entity_id)
-        ent_ids.add(r.target_entity_id)
-    for c in (c for cs in claims.values() for c in cs):
-        if c.subject_entity_id:
-            ent_ids.add(c.subject_entity_id)
-        if c.object_entity_id:
-            ent_ids.add(c.object_entity_id)
-    ent_map = ({e.id: e for e in
-                db.scalars(select(Entity).where(
-                    Entity.id.in_(sorted(ent_ids)))).all()}
-               if ent_ids else {})
-
-    doc_ids = {e.document_id for e in evids.values() if e.document_id}
-    doc_ids |= {m for m in
-                ((r.meta or {}).get("source_document_id")
-                 for r in rels.values()) if m}
-    doc_names = filenames(db, sorted(doc_ids))
-
-    loc_ids = {c.location_id for c in
-               (c for cs in claims.values() for c in cs)
-               if c.location_id}
-    loc_names = ({l.id: l.name for l in
-                  db.scalars(select(Location).where(
-                      Location.id.in_(sorted(loc_ids)))).all()}
-                 if loc_ids else {})
-
-    chain_entities = [entity_ref(entities[i]) for i in entity_ids
-                      if i in entities]
-    chain_rels = []
-    for i in rel_ids:
-        r = rels.get(i)
-        if not r:
-            continue
-        meta = r.meta or {}
-        prov_doc = meta.get("source_document_id")
-        chain_rels.append({
-            "id": r.id,
-            "relationship_type": r.relationship_type,
-            "confidence": r.confidence,
-            "source": (entity_ref(ent_map[r.source_entity_id])
-                       if r.source_entity_id in ent_map else None),
-            "target": (entity_ref(ent_map[r.target_entity_id])
-                       if r.target_entity_id in ent_map else None),
-            "provenance": {
-                "document_id": prov_doc,
-                "document": doc_names.get(prov_doc),
-                "location": meta.get("source_location"),
-                "snippet": meta.get("source_snippet"),
-                "extraction_method": meta.get("extraction_method"),
-                "evidence_id": meta.get("source_evidence_id"),
-            },
-        })
-
-    chain_evidence = []
-    for i in ev_ids:
-        ev = evids.get(i)
-        if not ev:
-            continue
-        ev_claims = []
-        for c in claims.get(i, []):
-            obj = ent_map.get(c.object_entity_id)
-            ev_claims.append({
-                "id": c.id,
-                "predicate": c.predicate,
-                "object_value": c.object_value,
-                "object_entity": (entity_ref(obj) if obj else None),
-                "event_time": (c.event_time.isoformat()
-                               if c.event_time else None),
-                "original_text": c.original_text,
-                "language": c.language,
-                "location": loc_names.get(c.location_id),
-            })
-        chain_evidence.append({
-            "id": ev.id,
-            "evidence_type": ev.evidence_type,
-            "description": ev.description,
-            "confidence": ev.confidence,
-            "document_id": ev.document_id,
-            "document": doc_names.get(ev.document_id) if ev.document_id else None,
-            "claims": ev_claims,
-        })
-
-    complete = bool(chain_entities or chain_rels or chain_evidence)
+    missing = [f"{what} {i} is referenced but no longer exists"
+               for what, ids, rows in (("entity", entity_ids, entities), ("relationship", rel_ids, rels),
+                                       ("evidence", ev_ids, evidence))
+               for i in ids if i not in rows]
+    chain = {
+        "entities": [entity_ref(entities[i]) for i in entity_ids if i in entities],
+        "relationships": [_chain_relationship(rels[i], entities, doc_names) for i in rel_ids if i in rels],
+        "evidence": [_chain_evidence(evidence[i], [_chain_claim(c, entities, places) for c in claims
+                                                   if c.evidence_id == i], doc_names)
+                     for i in ev_ids if i in evidence],
+    }
+    complete = any(chain.values())
     if not complete and not missing:
         missing.append(
             "this finding links no entities, relationships, or evidence "
@@ -583,13 +533,7 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
     return {
         "finding": finding_payload(f, version),
         "current_graph_version": version,
-        "evidence_chain": {
-            "complete": complete,
-            "entities": chain_entities,
-            "relationships": chain_rels,
-            "evidence": chain_evidence,
-            "missing": missing,
-        },
+        "evidence_chain": {"complete": complete, **chain, "missing": missing},
     }
 
 
