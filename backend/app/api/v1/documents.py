@@ -42,10 +42,6 @@ logger = logging.getLogger("nexus.api.documents")
 router = APIRouter(tags=["documents"])
 
 
-def _require_case(db: Session, case_id: int, current: CurrentUser):
-    return case_access.require_case_access(db, case_id, current)
-
-
 # ------------------------------------------------------------------- upload
 
 @router.post("/cases/{case_id}/documents", response_model=DocumentOut,
@@ -55,7 +51,7 @@ def upload_document(case_id: int,
                     file: UploadFile = File(...),
                     db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     doc = document_service.upload_document(db, case, current, file)
     # Phase 1: enqueue the document for the background worker instead of
     # attaching processing to the request lifecycle. The worker picks the
@@ -207,6 +203,16 @@ def process_document(document_id: int,
 
 # ----------------------------------------------------------------- extraction
 
+def _match_out(m, candidate, entity_names: dict[int, str]) -> MatchSuggestionOut:
+    return MatchSuggestionOut(
+        **{k: getattr(m, k) for k in ("id", "candidate_id",
+                                      "existing_entity_id", "similarity",
+                                      "reasons", "status", "rank")},
+        candidate_name=candidate.candidate_name if candidate else None,
+        existing_entity_name=entity_names.get(m.existing_entity_id),
+    )
+
+
 def _extraction_out(db: Session, doc) -> ExtractionOut:
     case = doc.case
     cands = repo.candidates_for_document(db, doc)
@@ -225,14 +231,7 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
         # suggestion (back-compat); the full ranked list is in `matches`
         ms = matches.get(c.id) or []
         if ms:
-            m = ms[0]
-            cand_out.match = MatchSuggestionOut(
-                **{k: getattr(m, k) for k in ("id", "candidate_id",
-                                              "existing_entity_id", "similarity",
-                                              "reasons", "status", "rank")},
-                candidate_name=c.candidate_name,
-                existing_entity_name=entity_names.get(m.existing_entity_id),
-            )
+            cand_out.match = _match_out(ms[0], c, entity_names)
         cand_outs.append(cand_out)
 
     cand_by_id = {c.id: c for c in cands}
@@ -250,14 +249,7 @@ def _extraction_out(db: Session, doc) -> ExtractionOut:
 
     # Phase 2: the full RANKED list (every suggestion row, best first)
     match_outs = [
-        MatchSuggestionOut(
-            **{k: getattr(m, k) for k in ("id", "candidate_id",
-                                          "existing_entity_id", "similarity",
-                                          "reasons", "status", "rank")},
-            candidate_name=cand_by_id[m.candidate_id].candidate_name
-            if m.candidate_id in cand_by_id else None,
-            existing_entity_name=entity_names.get(m.existing_entity_id),
-        )
+        _match_out(m, cand_by_id.get(m.candidate_id), entity_names)
         for ms in matches.values()
         for m in ms
     ]

@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,6 +40,8 @@ from ..models import (CaseAnalysisRun, Case, CaseProcessingJob, Document, Docume
                       DocumentProcessingJob,
                       Entity, EntityCandidate, EntityMatchSuggestion,
                       Relationship, RelationshipCandidate)
+from ..models.models import utcnow
+from ..repositories.case_repository import count_rows
 from ..security.rbac import CurrentUser
 from . import case_state_machine as sm
 from .auth_service import record_audit
@@ -59,10 +60,6 @@ PIPELINE_STAGES = (
     "relationship_extraction",  # same run produced relationship candidates
     "review_candidates",    # every candidate of the document decided
 )
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _job_out(job: CaseProcessingJob) -> dict:
@@ -150,11 +147,8 @@ def _doc_names(db: Session, case_id: int) -> dict[int, str]:
 
 def _docs_in_flight(db: Session, case_id: int) -> int:
     """Documents still in a non-terminal state (UPLOADED/PROCESSING)."""
-    from sqlalchemy import func
-    return db.execute(
-        select(func.count()).select_from(Document).where(
-            Document.case_id == case_id,
-            Document.processing_status.in_(("UPLOADED", "PROCESSING")))).scalar_one()
+    return count_rows(db, Document, Document.case_id == case_id,
+                      Document.processing_status.in_(("UPLOADED", "PROCESSING")))
 
 
 def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
@@ -186,7 +180,7 @@ def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
 
         sm.transition(db, case, sm.PROCESSING)
         job.status = "RUNNING"
-        job.started_at = _now()
+        job.started_at = utcnow()
         job.current_stage = "queued"
         db.commit()
 
@@ -278,7 +272,7 @@ def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
         job.current_stage = ("ready for review" if n_proc
                              else "completed with failures")
         job.status = "COMPLETED"
-        job.finished_at = _now()
+        job.finished_at = utcnow()
         job.error = ("; ".join(failed_names) if failed_names else None)
         db.commit()
 
@@ -297,7 +291,7 @@ def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
             if job2 is not None:
                 job2.status = "FAILED"
                 job2.error = f"worker error: {exc.__class__.__name__}"
-                job2.finished_at = _now()
+                job2.finished_at = utcnow()
                 db.commit()
         except Exception:  # noqa: BLE001
             db.rollback()
@@ -307,31 +301,23 @@ def run_processing_job(job_id: str, retry_failed: bool = False) -> None:
 
 def _extracted_counts(db: Session, case_id: int) -> dict:
     """Row counts from the database (never estimated)."""
-    from sqlalchemy import func
-    def _c(model, *where):
-        q = select(func.count()).select_from(model)
-        for w in where:
-            q = q.where(w)
-        return db.execute(q).scalar_one()
     return {
-        "entities": _c(EntityCandidate,
-                       EntityCandidate.case_id == case_id,
-                       EntityCandidate.status.in_(("PENDING", "DEFERRED"))),
-        "matches": _c(EntityMatchSuggestion,
-                      EntityMatchSuggestion.case_id == case_id,
-                      EntityMatchSuggestion.status == "PENDING"),
-        "relationships": _c(RelationshipCandidate,
-                            RelationshipCandidate.case_id == case_id,
-                            RelationshipCandidate.status == "PENDING"),
+        "entities": count_rows(db, EntityCandidate,
+                               EntityCandidate.case_id == case_id,
+                               EntityCandidate.status.in_(("PENDING", "DEFERRED"))),
+        "matches": count_rows(db, EntityMatchSuggestion,
+                              EntityMatchSuggestion.case_id == case_id,
+                              EntityMatchSuggestion.status == "PENDING"),
+        "relationships": count_rows(db, RelationshipCandidate,
+                                    RelationshipCandidate.case_id == case_id,
+                                    RelationshipCandidate.status == "PENDING"),
     }
 
 
 def state_of(db: Session, case: Case) -> str:
     """The workflow state that follows from what is in the case right now."""
-    from sqlalchemy import func
-
     def count(model, *where) -> int:
-        return db.scalar(select(func.count()).select_from(model).where(model.case_id == case.id, *where)) or 0
+        return count_rows(db, model, model.case_id == case.id, *where)
 
     if _docs_in_flight(db, case.id):
         return sm.PROCESSING

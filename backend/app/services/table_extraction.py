@@ -17,6 +17,7 @@ from datetime import datetime
 from . import identifiers
 from .table_columns import kind_of, needs_choice, not_understood, understand
 from .tables import Table, month_first, parse_amount, parse_seconds, parse_when
+from .words import many
 
 MAX_ROW_REFS = 5_000   # row numbers, times and payments kept per item
 EPOCH = datetime(2000, 1, 1)  # times are kept as minutes since then, as written in the file
@@ -127,10 +128,6 @@ def format_seconds(seconds: int) -> str:
     return (f"{m} min {s} s" if s else f"{m} min") if m else f"{s} s"
 
 
-def _many(n: int, one: str) -> str:
-    return f"{n:,} {one}{'' if n == 1 else 's'}"
-
-
 def _date(d: datetime, timed: bool = True) -> str:
     return f"{d.day} {d:%b %Y}" + (f", {d:%H:%M}" if timed else "")
 
@@ -141,13 +138,13 @@ def summarize(details: dict) -> str:
     parts = []
     if what == "calls":
         calls = details["count"] - details["messages"]
-        parts.append(" and ".join(_many(n, w) for n, w in ((calls, "call"), (details["messages"], "message")) if n))
+        parts.append(" and ".join(many(n, w) for n, w in ((calls, "call"), (details["messages"], "message")) if n))
     elif what == "transfers":
-        parts.append(_many(details["count"], "transfer"))
+        parts.append(many(details["count"], "transfer"))
         if details["amount"]:
             parts.append(f"{format_amount(details['amount'])} in total")
     elif what == "sightings":
-        parts.append(_many(details["count"], "record"))
+        parts.append(many(details["count"], "record"))
     if details.get("first"):
         first, last = (datetime.fromisoformat(details[k]) for k in ("first", "last"))
         timed = details["timed"]
@@ -603,7 +600,7 @@ def _day_text(details: dict, day: dict, source: str, target: str) -> str:
         return f"{source} was at {target}" + (f" ({day['count']} records{span})" if day["count"] > 1 else "")
     calls = day["count"] - day["messages"]
     talked = f" ({format_seconds(day['seconds'])}{' in total' if calls > 1 else ''})" if day["seconds"] else ""
-    texts = _many(day["messages"], "message")
+    texts = many(day["messages"], "message")
     if not calls:
         return f"{source} sent {texts} to {target}{span}"
     times = "" if calls == 1 else f" {calls} times"

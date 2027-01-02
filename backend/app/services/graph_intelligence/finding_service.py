@@ -64,18 +64,7 @@ def _candidate_id_from_meta(meta: dict | None) -> int | None:
 
 def load_case_records(db: Session, case_id: int
                       ) -> tuple[list[EntityRecord], list[RelationshipRecord]]:
-    entities = db.execute(
-        select(Entity).where(Entity.case_id == case_id)
-        .order_by(Entity.id)).scalars().all()
-    rels = db.execute(
-        select(Relationship).where(Relationship.case_id == case_id)
-        .order_by(Relationship.id)).scalars().all()
-    return ([EntityRecord(e.id, e.case_id, e.entity_type, e.canonical_name)
-             for e in entities],
-            [RelationshipRecord(r.id, r.case_id, r.source_entity_id,
-                                r.target_entity_id, r.relationship_type,
-                                _candidate_id_from_meta(r.meta))
-             for r in rels])
+    return load_merged_records(db, {case_id})
 
 
 def load_merged_records(db: Session, case_ids: set[int]
@@ -438,8 +427,7 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
                                "graph_version": version,
                                "findings": len(existing)})
         return {"recomputed": False, "graph_version": version,
-                "findings": [_finding_payload(db, case.id, f, version)
-                             for f in existing]}
+                "findings": [finding_payload(f, version) for f in existing]}
 
     record_audit(db, current_user, "GRAPH_ANALYSIS_STARTED",
                  "case", str(case.id),
@@ -475,13 +463,13 @@ def run_analysis(db: Session, case: Case, current_user) -> dict:
         GraphFinding.case_id == case.id,
         GraphFinding.graph_version == version)).scalars().all())
     return {"recomputed": True, "graph_version": version,
-            "findings": [_finding_payload(db, case.id, f, version) for f in rows],
+            "findings": [finding_payload(f, version) for f in rows],
             "graph": {"nodes": case_graph.node_count,
                       "edges": case_graph.edge_count}}
 
 
-def _finding_payload(db: Session, case_id: int, f: GraphFinding,
-                     current_version_hash: str) -> dict:
+def finding_payload(f: GraphFinding, version: str) -> dict:
+    """A finding as the API shows it, whichever analysis made it."""
     return {
         "id": f.id,
         "case_id": f.case_id,
@@ -496,7 +484,7 @@ def _finding_payload(db: Session, case_id: int, f: GraphFinding,
         "related_case_ids": f.related_case_ids or [],
         "analysis_method": f.analysis_method,
         "graph_version": f.graph_version,
-        "stale": f.graph_version != current_version_hash,
+        "stale": f.graph_version != version,
         "status": f.status,
         "reviewed_by_name": f.reviewer.name if f.reviewer else None,
         "reviewed_at": f.reviewed_at.isoformat() if f.reviewed_at else None,
@@ -518,10 +506,8 @@ def list_findings(db: Session, case: Case, include_stale: bool = True) -> dict:
     type_rank = {t: i for i, t in enumerate(FINDING_TYPE_ORDER)}
     rows.sort(key=lambda f: (0 if f.graph_version == version else 1,
                              type_rank.get(f.finding_type, 99), f.id))
-    current = [_finding_payload(db, case.id, f, version)
-               for f in rows if f.graph_version == version]
-    stale = [_finding_payload(db, case.id, f, version)
-             for f in rows if f.graph_version != version]
+    current = [finding_payload(f, version) for f in rows if f.graph_version == version]
+    stale = [finding_payload(f, version) for f in rows if f.graph_version != version]
     return {"graph_version": version,
             "current_findings": current,
             "stale_findings": stale if include_stale else [],
@@ -548,8 +534,7 @@ def apply_review(db: Session, case: Case, finding: GraphFinding,
                  "graph_finding", str(finding.id),
                  metadata={"case_id": case.id, "finding_type": finding.finding_type,
                            "status": finding.status, "note": finding.review_note})
-    return _finding_payload(db, case.id, finding,
-                            current_version(db, case.id))
+    return finding_payload(finding, current_version(db, case.id))
 
 
 def require_finding(db: Session, case_id: int, finding_id: int) -> GraphFinding:

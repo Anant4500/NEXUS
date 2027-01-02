@@ -41,12 +41,13 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
 from ..core.database import SessionLocal
 from ..models import Document, DocumentProcessingJob
+from ..models.models import utcnow
 from . import document_service
 
 logger = logging.getLogger("nexus.worker.documents")
@@ -57,10 +58,6 @@ COMPLETED = "COMPLETED"
 FAILED = "FAILED"
 
 TERMINAL = (COMPLETED, FAILED)
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 # ------------------------------------------------------------------ enqueue
@@ -125,19 +122,19 @@ def finalize_job(job_id: int, error_override: str | None = None) -> None:
         if doc is None:
             job.status = FAILED
             job.error = error_override or "document no longer exists"
-            job.finished_at = _now()
+            job.finished_at = utcnow()
         elif doc.processing_status == "PROCESSED":
             job.status = COMPLETED
             job.error = None
-            job.finished_at = _now()
+            job.finished_at = utcnow()
         elif doc.processing_status == "FAILED":
             job.status = FAILED
             job.error = error_override or doc.processing_error
-            job.finished_at = _now()
+            job.finished_at = utcnow()
         elif error_override:
             job.status = FAILED
             job.error = error_override
-            job.finished_at = _now()
+            job.finished_at = utcnow()
         else:
             # Not terminal yet (should not happen — process_document always
             # settles it). Leave the job as-is; reconciliation finalizes it.
@@ -231,7 +228,7 @@ class DocumentProcessingWorker:
         if self.running:
             return
         self._stop.clear()
-        self.started_at = _now()
+        self.started_at = utcnow()
         self._thread = threading.Thread(
             target=self._loop, name="nexus-document-worker", daemon=True)
         self._thread.start()
@@ -256,7 +253,7 @@ class DocumentProcessingWorker:
                     continue  # queue was non-empty; loop without sleeping
             except Exception:  # noqa: BLE001 — the worker must never die
                 logger.exception("Document worker loop error (continuing)")
-            self.last_poll_at = _now()
+            self.last_poll_at = utcnow()
             self._stop.wait(self.poll_interval)
 
     def _claim(self, db) -> list[DocumentProcessingJob]:
@@ -271,7 +268,7 @@ class DocumentProcessingWorker:
         for job in jobs:
             job.status = PROCESSING
             job.attempts += 1
-            job.started_at = _now()
+            job.started_at = utcnow()
         if jobs:
             db.commit()
         return list(jobs)
@@ -335,7 +332,7 @@ class DocumentProcessingWorker:
         """
         db = SessionLocal()
         try:
-            stuck_before = _now() - self.stuck_timeout
+            stuck_before = utcnow() - self.stuck_timeout
             jobs = db.scalars(
                 select(DocumentProcessingJob)
                 .where(DocumentProcessingJob.status == PROCESSING)
@@ -346,7 +343,7 @@ class DocumentProcessingWorker:
                 if doc is None:
                     job.status = FAILED
                     job.error = "document no longer exists"
-                    job.finished_at = _now()
+                    job.finished_at = utcnow()
                     self.jobs_failed += 1
                     changed = True
                 elif doc.processing_status in ("PROCESSED", "FAILED"):
@@ -358,7 +355,7 @@ class DocumentProcessingWorker:
                     job.error = ("processing timed out after "
                                  f"{int(self.stuck_timeout.total_seconds() // 60)} "
                                  "minutes with no result")
-                    job.finished_at = _now()
+                    job.finished_at = utcnow()
                     doc.processing_status = "UPLOADED"
                     doc.processing_error = None
                     self.jobs_failed += 1
@@ -383,7 +380,7 @@ class DocumentProcessingWorker:
             job.status = FAILED
             job.error = doc.processing_error
             self.jobs_failed += 1
-        job.finished_at = _now()
+        job.finished_at = utcnow()
 
     # -- observability ------------------------------------------------------
     def status(self) -> dict:

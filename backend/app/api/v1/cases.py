@@ -33,10 +33,6 @@ logger = logging.getLogger("nexus.api.cases")
 router = APIRouter(prefix="/cases", tags=["cases"])
 
 
-def _require_case(db: Session, case_id: int, current: CurrentUser):
-    return case_access.require_case_access(db, case_id, current)
-
-
 @router.get("", response_model=list[CaseListItem], summary="List cases")
 def list_cases(limit: int | None = LIMIT_QUERY, offset: int | None = OFFSET_QUERY,
                response: Response = None,
@@ -68,7 +64,7 @@ def create_case(body: CaseCreate, db: Session = Depends(get_db_checked),
 @router.get("/{case_id}", response_model=CaseDetail, summary="One case, with its numbers and latest events")
 def get_case(case_id: int, db: Session = Depends(get_db_checked),
              current: CurrentUser = Depends(get_current_user)) -> CaseDetail:
-    _require_case(db, case_id, current)
+    case_access.require_case_access(db, case_id, current)
     detail = case_service.get_case_detail(db, case_id, current.user)
     _record_view(db, current, case_id)
     return detail
@@ -93,7 +89,7 @@ def case_documents(case_id: int, limit: int | None = LIMIT_QUERY,
                    offset: int | None = OFFSET_QUERY, response: Response = None,
                    db: Session = Depends(get_db_checked),
                    current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     from ...repositories import document_repository as doc_repo
 
     counts = doc_repo._candidate_counts(db, case.id)
@@ -108,7 +104,7 @@ def case_entities(case_id: int, limit: int | None = LIMIT_QUERY,
                   offset: int | None = OFFSET_QUERY, response: Response = None,
                   db: Session = Depends(get_db_checked),
                   current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     items = [EntityOut.model_validate(e) for e in repo.entities(db, case)]
     return apply_pagination(items, limit, offset, response)
 
@@ -119,7 +115,7 @@ def case_entities(case_id: int, limit: int | None = LIMIT_QUERY,
 def case_entity_profile(case_id: int, entity_id: int,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     from ...services import entity_profile as ep
     return ep.entity_profile(db, case, entity_id)
 
@@ -132,7 +128,7 @@ def case_create_snapshot(case_id: int, body: SnapshotCreateIn,
                          current: CurrentUser = Depends(
                              require_roles("INVESTIGATOR", "SUPERVISOR",
                                            "ADMIN"))):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     from ...services import case_snapshot as snap
     s = snap.create_snapshot(db, case, current, label=body.label)
     return _snapshot_fields(db, s)
@@ -143,7 +139,7 @@ def case_create_snapshot(case_id: int, body: SnapshotCreateIn,
 def case_list_snapshots(case_id: int,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     from ...services import case_snapshot as snap
     from ...services.case_analysis import analysis_block
     rows = snap.list_snapshots(db, case)
@@ -160,7 +156,7 @@ def case_list_snapshots(case_id: int,
 def case_compare_snapshots(case_id: int, from_seq: int, to_seq: int,
                            db: Session = Depends(get_db_checked),
                            current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     from ...services import case_snapshot as snap
     return snap.compare_snapshots(db, case, from_seq, to_seq)
 
@@ -170,7 +166,7 @@ def case_compare_snapshots(case_id: int, from_seq: int, to_seq: int,
 def case_get_snapshot(case_id: int, snapshot_id: int,
                       db: Session = Depends(get_db_checked),
                       current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     from ...services import case_snapshot as snap
     s = snap.get_snapshot(db, case, snapshot_id)
     return _snapshot_fields(db, s)
@@ -199,7 +195,7 @@ def case_relationships(case_id: int, limit: int | None = LIMIT_QUERY,
                        offset: int | None = OFFSET_QUERY, response: Response = None,
                        db: Session = Depends(get_db_checked),
                        current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     items = [RelationshipOut.model_validate(r) for r in repo.relationships(db, case)]
     return apply_pagination(items, limit, offset, response)
 
@@ -217,7 +213,7 @@ def case_evidence(case_id: int,
     stage-1/6 contract); with ``limit`` (+ ``offset``) returns a paged
     envelope {items, total, offset, limit} — the stage-7 pagination.
     X-Total-Count is always sent."""
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     rows = [e for e in repo.evidence(db, case)
             if not evidence_type or e.evidence_type == evidence_type]
     total = len(rows)
@@ -256,7 +252,7 @@ def case_timeline(case_id: int,
                   current: CurrentUser = Depends(get_current_user)):
     """Case timeline with stage-7 filters (entity / event type / location /
     date range) — all server-side, all case-scoped."""
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     # query params arrive naive; stored timestamps are timezone-aware
     if from_date is not None and from_date.tzinfo is None:
         from_date = from_date.replace(tzinfo=timezone.utc)
@@ -287,7 +283,7 @@ def case_locations(case_id: int, limit: int | None = LIMIT_QUERY,
                    offset: int | None = OFFSET_QUERY, response: Response = None,
                    db: Session = Depends(get_db_checked),
                    current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     items = [LocationOut.model_validate(l) for l in repo.locations(db, case)]
     return apply_pagination(items, limit, offset, response)
 
@@ -298,7 +294,7 @@ def case_hypotheses(case_id: int, limit: int | None = LIMIT_QUERY,
                     offset: int | None = OFFSET_QUERY, response: Response = None,
                     db: Session = Depends(get_db_checked),
                     current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     items = [HypothesisOut.model_validate(h) for h in repo.hypotheses(db, case)]
     return apply_pagination(items, limit, offset, response)
 
@@ -309,7 +305,7 @@ def case_contradictions(case_id: int, limit: int | None = LIMIT_QUERY,
                         offset: int | None = OFFSET_QUERY, response: Response = None,
                         db: Session = Depends(get_db_checked),
                         current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     items = [ContradictionOut.model_validate(c) for c in repo.contradictions(db, case)]
     return apply_pagination(items, limit, offset, response)
 
@@ -320,7 +316,7 @@ def case_gaps(case_id: int, limit: int | None = LIMIT_QUERY,
               offset: int | None = OFFSET_QUERY, response: Response = None,
               db: Session = Depends(get_db_checked),
               current: CurrentUser = Depends(get_current_user)):
-    case = _require_case(db, case_id, current)
+    case = case_access.require_case_access(db, case_id, current)
     items = [GapOut.model_validate(g) for g in repo.gaps(db, case)]
     return apply_pagination(items, limit, offset, response)
 

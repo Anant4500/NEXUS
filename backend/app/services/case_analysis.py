@@ -31,9 +31,9 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import networkx as nx
@@ -44,24 +44,21 @@ from ..models import (AuditLog, Case, CaseAnalysisRun, Document, Entity,
                       EntityCandidate, EntityMatchSuggestion, Evidence,
                       EvidenceClaim, Location, Relationship,
                       RelationshipCandidate, TimelineEvent, User)
+from ..models.models import utcnow
 from ..security.rbac import CurrentUser
 from ..services import case_processing
 from ..services import case_state_machine as sm
 from ..services import document_service
 from ..services.auth_service import record_audit
 from ..repositories import document_repository as repo
-from ..repositories.case_repository import counts as case_counts
+from ..repositories.case_repository import count_rows, counts as case_counts
 from ..services.graph_intelligence.graph_builder import (build_case_graph,
                                                          compute_graph_version)
 from ..services.graph_intelligence.cluster_analysis import analyze_clusters
-from ..services.investigation_intelligence.data import (compute_stage4_version,
+from ..services.investigation_intelligence.data import (compute_stage4_version, coverage,
                                                         load_stage4_data)
 from ..services.investigation_intelligence.finding_service import (
     _stage4_findings, _stage4_hypotheses, run_analysis)
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 # ------------------------------------------------------------------- state
@@ -159,12 +156,6 @@ def analysis_status(db: Session, case: Case) -> dict:
         docs_by_status[d.processing_status] = docs_by_status.get(
             d.processing_status, 0) + 1
 
-    def _count(model, *where):
-        q = select(func.count()).select_from(model)
-        for w in where:
-            q = q.where(w)
-        return db.execute(q).scalar_one()
-
     current_findings = _stage4_findings(db, case.id)
     return {
         "case_id": case.id,
@@ -185,22 +176,24 @@ def analysis_status(db: Session, case: Case) -> dict:
         },
         "pending_review": {
             # one that asks "is it the same as ...?" is counted there
-            "entity_candidates": _count(EntityCandidate,
-                                        EntityCandidate.case_id == case.id,
-                                        EntityCandidate.status == "PENDING",
-                                        EntityCandidate.id.not_in(
-                                            select(EntityMatchSuggestion.candidate_id).where(
-                                                EntityMatchSuggestion.case_id == case.id,
-                                                EntityMatchSuggestion.status == "PENDING"))),
-            "entity_matches": _count(EntityMatchSuggestion,
-                                     EntityMatchSuggestion.case_id == case.id,
-                                     EntityMatchSuggestion.status == "PENDING"),
-            "relationship_candidates": _count(
-                RelationshipCandidate,
+            "entity_candidates": count_rows(
+                db, EntityCandidate,
+                EntityCandidate.case_id == case.id,
+                EntityCandidate.status == "PENDING",
+                EntityCandidate.id.not_in(
+                    select(EntityMatchSuggestion.candidate_id).where(
+                        EntityMatchSuggestion.case_id == case.id,
+                        EntityMatchSuggestion.status == "PENDING"))),
+            "entity_matches": count_rows(
+                db, EntityMatchSuggestion,
+                EntityMatchSuggestion.case_id == case.id,
+                EntityMatchSuggestion.status == "PENDING"),
+            "relationship_candidates": count_rows(
+                db, RelationshipCandidate,
                 RelationshipCandidate.case_id == case.id,
                 RelationshipCandidate.status == "PENDING"),
-            "evidence_claims": _count(EvidenceClaim,
-                                      EvidenceClaim.case_id == case.id),
+            "evidence_claims": count_rows(
+                db, EvidenceClaim, EvidenceClaim.case_id == case.id),
             "contradiction_findings": sum(
                 1 for f in current_findings
                 if f.finding_type == "CONTRADICTION"
@@ -211,17 +204,7 @@ def analysis_status(db: Session, case: Case) -> dict:
             "stale": st["stale_findings"],
         },
         "hypotheses": len(_stage4_hypotheses(db, case.id)),
-        "timeline": {
-            "events_total": len(data.events),
-            "events_with_timestamp": len(data.dated_events),
-            "events_without_timestamp":
-                len(data.events) - len(data.dated_events),
-        },
-        "geospatial": {
-            "locations_total": len(data.locations),
-            "locations_with_coords": sum(
-                1 for l in data.locations if l.latitude is not None),
-        },
+        **coverage(data),
     }
 
 
@@ -284,12 +267,6 @@ def processing_status(db: Session, case: Case) -> dict:
 
 def summary(db: Session, case: Case) -> dict:
     """All case-workspace counts from the database (one call)."""
-    def _count(model, *where):
-        q = select(func.count()).select_from(model)
-        for w in where:
-            q = q.where(w)
-        return db.execute(q).scalar_one()
-
     case_id = case.id
     st = _stage4_state(db, case)
     version = st["graph_version"]
@@ -307,23 +284,23 @@ def summary(db: Session, case: Case) -> dict:
         "status": case.status,
         "created_at": case.created_at,
         "counts": {
-            "documents": _count(Document, Document.case_id == case_id),
-            "entities": _count(Entity, Entity.case_id == case_id),
-            "relationships": _count(Relationship,
-                                    Relationship.case_id == case_id),
-            "relationship_candidates": _count(
-                RelationshipCandidate,
+            "documents": count_rows(db, Document, Document.case_id == case_id),
+            "entities": count_rows(db, Entity, Entity.case_id == case_id),
+            "relationships": count_rows(
+                db, Relationship, Relationship.case_id == case_id),
+            "relationship_candidates": count_rows(
+                db, RelationshipCandidate,
                 RelationshipCandidate.case_id == case_id,
                 RelationshipCandidate.status == "PENDING"),
-            "evidence": _count(Evidence, Evidence.case_id == case_id),
-            "timeline_events": _count(TimelineEvent,
-                                      TimelineEvent.case_id == case_id),
-            "locations": _count(Location, Location.case_id == case_id),
+            "evidence": count_rows(db, Evidence, Evidence.case_id == case_id),
+            "timeline_events": count_rows(
+                db, TimelineEvent, TimelineEvent.case_id == case_id),
+            "locations": count_rows(db, Location, Location.case_id == case_id),
             "findings_current": len(current),
             "findings_stale": len(findings) - len(current),
             "contradictions": counted["contradictions"],
             "hypotheses": counted["hypotheses"],
-            "claims": _count(EvidenceClaim, EvidenceClaim.case_id == case_id),
+            "claims": count_rows(db, EvidenceClaim, EvidenceClaim.case_id == case_id),
         },
         "analysis": {
             "state": st["state"],
@@ -650,7 +627,7 @@ def build_graph(db: Session, case: Case, current: User) -> dict:
         "edges": graph.edge_count,
         "stats": stats,
         "insufficient": graph.is_insufficient(),
-        "built_at": _now().isoformat(),
+        "built_at": utcnow().isoformat(),
         "backend": "networkx (built from confirmed case data)",
     }
 
@@ -769,7 +746,7 @@ def run_full_analysis(db: Session, case: Case, current: User,
     case lifecycle moves ANALYZING -> ANALYSIS_COMPLETE (guarded by the
     state machine; a recalculation may come from STALE instead).
     """
-    started = _now()
+    started = utcnow()
     t0 = time.monotonic()
     data = load_stage4_data(db, case.id)
     graph = build_case_graph(data.entities, data.relationships,
@@ -808,7 +785,7 @@ def run_full_analysis(db: Session, case: Case, current: User,
             raise
 
     network = _network_findings(db, case, current) if status != "insufficient" else 0
-    completed = _now()
+    completed = utcnow()
     findings = _stage4_findings(db, case.id)
     hypotheses = _stage4_hypotheses(db, case.id)
     version = compute_stage4_version(data)
@@ -881,8 +858,8 @@ def remember_run(db: Session, case: Case, current: User, result: dict, started: 
     data = load_stage4_data(db, case.id)
     _analysis_run_row(db, case, current, started, "completed" if result.get("recomputed") else "no_changes",
                       result["graph_version"], len(data.entities), len(data.relationships),
-                      len(result["findings"]), int((_now() - started).total_seconds() * 1000))
-    case.last_analysis_at = _now()
+                      len(result["findings"]), int((utcnow() - started).total_seconds() * 1000))
+    case.last_analysis_at = utcnow()
     db.commit()
     case_processing.settle(db, case)
 

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..models import AuditLog, Case, CaseMember, Document, User
 from ..security.rbac import CurrentUser
+from .words import many
 
 DAYS, MOST, SAME_TIME = 30, 30, timedelta(minutes=30)
 
@@ -26,10 +27,6 @@ ACTIONS = {
     "TEAM_MEMBER_ADDED": "team", "TEAM_ROLE_CHANGED": "team", "TEAM_MEMBER_REMOVED": "team", "CASE_CLOSED": "team",
     "ACCOUNT_REQUESTED": "accounts",
 }
-
-
-def _many(n: int, one: str, more: str = "") -> str:
-    return f"{n:,} {one if n == 1 else more or one + 's'}"
 
 
 def _rows(db: Session, user: User) -> list[AuditLog]:
@@ -99,17 +96,17 @@ def feed(db: Session, user: User) -> list[dict]:
                     same["_found"] += found
                     same["_at"] = row.timestamp
                     same["title"] = f"{same['_files']} files are ready to review"
-                    same["detail"] = by + f"{_many(same['_found'], 'item')} found."
+                    same["detail"] = by + f"{many(same['_found'], 'item')} found."
                     same["link"] = f"/cases/{case.id}/review"
                     continue
                 title = f"{file.filename} is ready to review"
-                detail = by + (f"{_many(found, 'item')} found." if found else "Nothing was found in it.")
+                detail = by + (f"{many(found, 'item')} found." if found else "Nothing was found in it.")
                 page = f"{page}/documents/{file.id}"
         elif kind == "analysis":
             if meta.get("status") != "completed":
                 continue
             title, page = f"{who} ran the analysis", f"{page}/investigation"
-            detail = " and ".join(_many(meta[key], one) for key, one in (
+            detail = " and ".join(many(meta[key], one) for key, one in (
                 ("patterns", "suspicious pattern"), ("contradictions", "contradiction")) if meta.get(key)) or (
                 "No suspicious patterns and no contradictions")
             detail += "."

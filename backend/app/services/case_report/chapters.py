@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from ...models import GraphFinding
 from ..case_team import list_team
 from ..table_extraction import EPOCH, format_amount, format_seconds
+from ..words import many
 from . import picture
 from .facts import OWNS, Facts, clock, day, moment
 from .layout import AMBER, Sheet, bullets, esc, mostly_rtl, para
@@ -28,10 +29,6 @@ LINKS = {"CALLED": "called", "TRANSACTED_WITH": "paid each other", "TRANSFERRED_
          "named together", "COMMUNICATED_WITH": "were in touch", "CONNECTED_TO": "connected", "LINKED_TO_ORG":
          "belongs to the organisation", "ASSOCIATED_WITH": "associated"}
 LANGUAGES = {"hi": "Hindi", "mr": "Marathi", "ur": "Urdu"}
-
-
-def many(n: int, one: str, more: str = "") -> str:
-    return f"{n:,} {one if n == 1 else more or one + 's'}"
 
 
 def talks(count: int, texts: int) -> str:

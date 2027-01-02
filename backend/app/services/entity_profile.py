@@ -19,9 +19,11 @@ from sqlalchemy.orm import Session
 
 from ..core.errors import ApiError, not_found
 from .entity_resolution import normalize_multilingual
-from ..models import (Case, Document, Entity, EntityCandidate, Evidence,
+from ..models import (Case, Entity, EntityCandidate, Evidence,
                       EvidenceClaim, GraphFinding, Location, Relationship,
                       TimelineEvent)
+from ..repositories.case_repository import entity_ref
+from ..repositories.document_repository import filenames
 from .case_analysis import _stage4_state
 
 _UTC = timezone.utc
@@ -65,18 +67,6 @@ def _location_rows(db: Session, case_id: int) -> dict[str, Location]:
     return out
 
 
-def _doc_names(db: Session, doc_ids: list[int]) -> dict[int, str]:
-    if not doc_ids:
-        return {}
-    rows = db.scalars(select(Document).where(Document.id.in_(doc_ids))).all()
-    return {d.id: d.filename for d in rows}
-
-
-def _ent_ref(e: Entity) -> dict:
-    return {"id": e.id, "entity_type": e.entity_type,
-            "canonical_name": e.canonical_name}
-
-
 def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
     entity = _require_entity(db, case.id, entity_id)
     state = _stage4_state(db, case)
@@ -111,7 +101,7 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
             "relationship_type": r.relationship_type,
             "direction": "outgoing" if outgoing else "incoming",
             "confidence": r.confidence,
-            "peer": _ent_ref(peer) if peer else None,
+            "peer": entity_ref(peer) if peer else None,
             "provenance": {
                 "document_id": prov_doc,
                 "location": meta.get("source_location"),
@@ -151,7 +141,7 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
     for e in evidence_rows.values():
         if e.document_id:
             doc_ids.add(e.document_id)
-    doc_names = _doc_names(db, sorted(doc_ids))
+    doc_names = filenames(db, sorted(doc_ids))
 
     claims_by_ev: dict[int, list[EvidenceClaim]] = {}
     for c in touching:
@@ -242,7 +232,7 @@ def entity_profile(db: Session, case: Case, entity_id: int) -> dict:
             "id": c.id,
             "predicate": c.predicate,
             "object_value": c.object_value,
-            "object_entity": _ent_ref(obj) if obj else None,
+            "object_entity": entity_ref(obj) if obj else None,
             "event_time": c.event_time.isoformat() if c.event_time else None,
             "original_text": c.original_text,
             "language": c.language,

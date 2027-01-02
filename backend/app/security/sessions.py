@@ -14,7 +14,7 @@ import secrets
 import threading
 import time
 from collections import defaultdict, deque
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from fastapi import Request, Response
 from sqlalchemy import delete, select
@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from ..core.config import get_settings
 from ..core.errors import ApiError
 from ..models import User, UserSession
+from ..models.models import utcnow
 
 COOKIE_NAME = "nexus_session"
 
@@ -35,19 +36,15 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 # ------------------------------------------------------------------ sessions
 
 def create_session(db: Session, user: User, hours: float | None = None) -> str:
     """Start a session and return its token. The caller commits."""
-    db.execute(delete(UserSession).where(UserSession.expires_at < _now()))
+    db.execute(delete(UserSession).where(UserSession.expires_at < utcnow()))
     token = secrets.token_urlsafe(32)
     lifetime = get_settings().session_hours if hours is None else hours
     db.add(UserSession(user_id=user.id, token_hash=_digest(token),
-                       expires_at=_now() + timedelta(hours=lifetime)))
+                       expires_at=utcnow() + timedelta(hours=lifetime)))
     return token
 
 
@@ -57,7 +54,7 @@ def find_session(db: Session, token: str | None) -> UserSession | None:
         return None
     session = db.scalar(select(UserSession).where(
         UserSession.token_hash == _digest(token)))
-    if session is None or session.expires_at <= _now():
+    if session is None or session.expires_at <= utcnow():
         return None
     return session
 

@@ -8,14 +8,13 @@ chooses the role. The very first administrator is created on the server with
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
 from ..core.errors import ApiError, not_found
 from ..models import User
+from ..models.models import utcnow
 from ..security import passwords, sessions
 from ..security.rbac import CurrentUser
 from .auth_service import record_audit
@@ -35,10 +34,6 @@ def normalize_email(email: str) -> str:
 def find_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(
         func.lower(User.email) == normalize_email(email)))
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 # ------------------------------------------------------------------- sign in
@@ -62,7 +57,7 @@ def sign_in(db: Session, email: str, password: str) -> tuple[User, str]:
         raise ApiError("ACCOUNT_DISABLED",
                        "This account has been switched off. Contact an administrator.", 403)
     token = sessions.create_session(db, user)
-    user.last_login_at = _now()
+    user.last_login_at = utcnow()
     db.commit()
     record_audit(db, CurrentUser(user=user), "LOGIN", "user", str(user.id))
     return user, token
@@ -136,7 +131,7 @@ def create_user(db: Session, *, name: str, email: str, role: str,
     else:
         passwords.check_new_password(password, email)
     user = User(name=name.strip(), email=normalize_email(email), role=role,
-                officer_id=officer_id or None, is_active=True, approved_at=_now(),
+                officer_id=officer_id or None, is_active=True, approved_at=utcnow(),
                 password_hash=passwords.hash_password(password),
                 must_change_password=must_change_password)
     db.add(user)
@@ -188,7 +183,7 @@ def update_user(db: Session, user: User, current: CurrentUser, changes: dict) ->
     for key, value in changes.items():
         setattr(user, key, value)
     if changes.get("is_active") and user.approved_at is None:
-        user.approved_at = _now()
+        user.approved_at = utcnow()
     if changes.get("is_active") is False:
         sessions.end_sessions(db, user.id)
     _commit_unique(db)

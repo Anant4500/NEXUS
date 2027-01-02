@@ -44,7 +44,7 @@ from ...services.case_access import require_case_access
 from ...services.investigation_intelligence import evidence_impact
 from ...services.investigation_intelligence import finding_service as svc
 from ...services.investigation_intelligence import geospatial_engine, timeline_engine
-from ...services.investigation_intelligence.data import load_stage4_data
+from ...services.investigation_intelligence.data import coverage, load_stage4_data
 from .deps import get_db_checked
 
 router = APIRouter(tags=["investigation-intelligence"])
@@ -79,25 +79,13 @@ def investigate_status(case_id: int,
     case = require_case_access(db, case_id, current)
     from ...services.case_analysis import _stage4_state
     st = _stage4_state(db, case)
-    data = st["data"]
     return InvestigationStatus(
         case_id=case.id, state=st["state"], graph_version=st["graph_version"],
         analyzed=st["analyzed"], reason=st["reason"],
         current_findings=st["current_findings"],
         stale_findings=st["stale_findings"],
         hypotheses=len(svc._stage4_hypotheses(db, case.id)),
-        insufficient=st["insufficient"],
-        timeline={
-            "events_total": len(data.events),
-            "events_with_timestamp": len(data.dated_events),
-            "events_without_timestamp":
-                len(data.events) - len(data.dated_events),
-        },
-        geospatial={
-            "locations_total": len(data.locations),
-            "locations_with_coords": sum(
-                1 for l in data.locations if l.latitude is not None),
-        })
+        insufficient=st["insufficient"], **coverage(st["data"]))
 
 
 @router.get("/cases/{case_id}/investigation/findings",

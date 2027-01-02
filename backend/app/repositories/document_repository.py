@@ -138,6 +138,14 @@ def user_names(db: Session, ids) -> dict[int, str]:
     return dict(db.execute(select(User.id, User.name).where(User.id.in_(wanted))).all())
 
 
+def filenames(db: Session, ids: list[int]) -> dict[int, str]:
+    """document id -> file name; a document that is gone is left out."""
+    if not ids:
+        return {}
+    rows = db.scalars(select(Document).where(Document.id.in_(ids))).all()
+    return {d.id: d.filename for d in rows}
+
+
 def entity_names(db: Session, ids: list[int]) -> dict[int, str]:
     if not ids:
         return {}

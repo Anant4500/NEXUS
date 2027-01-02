@@ -15,12 +15,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth_service import record_audit
+from ...repositories.case_repository import entity_ref
+from ...repositories.document_repository import filenames
 from ...core.case_lock import one_at_a_time
 from ...core.errors import ApiError, not_found
-from ...models import (Case, Document, Entity, Evidence, EvidenceClaim,
+from ...models import (Case, Entity, Evidence, EvidenceClaim,
                        GraphFinding, InvestigationHypothesis, Location,
                        Relationship, User)
-from ..graph_intelligence.finding_service import keep_marks
+from ..graph_intelligence.finding_service import finding_payload, keep_marks
 from .claim_contradictions import detect_claim_contradictions
 from .contradiction_engine import detect_contradictions
 from .data import compute_stage4_version, load_stage4_data
@@ -44,30 +46,6 @@ STAGE3_FINDING_TYPES = ("HIDDEN_CONNECTION", "BRIDGE_ENTITY",
 
 
 # ------------------------------------------------------------------ helpers
-def _finding_payload(f: GraphFinding, version: str) -> dict:
-    return {
-        "id": f.id,
-        "case_id": f.case_id,
-        "finding_type": f.finding_type,
-        "title": f.title,
-        "summary": f.summary,
-        "explanation": f.explanation or [],
-        "details": f.details or {},
-        "involved_entity_ids": f.involved_entity_ids or [],
-        "supporting_relationship_ids": f.supporting_relationship_ids or [],
-        "supporting_evidence_ids": f.supporting_evidence_ids or [],
-        "related_case_ids": f.related_case_ids or [],
-        "analysis_method": f.analysis_method,
-        "graph_version": f.graph_version,
-        "stale": f.graph_version != version,
-        "status": f.status,
-        "reviewed_by_name": f.reviewer.name if f.reviewer else None,
-        "reviewed_at": f.reviewed_at.isoformat() if f.reviewed_at else None,
-        "review_note": f.review_note,
-        "created_at": f.created_at.isoformat(),
-    }
-
-
 def _hypothesis_payload(h: InvestigationHypothesis, version: str) -> dict:
     return {
         "id": h.id,
@@ -412,8 +390,8 @@ def _current_results(db: Session, case: Case, version: str) -> dict:
     current = [f for f in findings if f.graph_version == version]
     return {
         "graph_version": version,
-        "findings": [_finding_payload(f, version) for f in current],
-        "stale_findings": [_finding_payload(f, version) for f in findings
+        "findings": [finding_payload(f, version) for f in current],
+        "stale_findings": [finding_payload(f, version) for f in findings
                            if f.graph_version != version],
         "hypotheses": [_hypothesis_payload(h, version) for h in hyps],
         "analyzed": bool(current),
@@ -427,9 +405,9 @@ def list_findings(db: Session, case: Case, include_stale: bool = True) -> dict:
     order = {t: i for i, t in enumerate(STAGE4_FINDING_TYPES)}
     rows.sort(key=lambda f: (0 if f.graph_version == version else 1,
                              order.get(f.finding_type, 9), f.id))
-    current = [_finding_payload(f, version) for f in rows
+    current = [finding_payload(f, version) for f in rows
                if f.graph_version == version]
-    stale = [_finding_payload(f, version) for f in rows
+    stale = [finding_payload(f, version) for f in rows
              if f.graph_version != version]
     return {"graph_version": version,
             "current_findings": current,
@@ -452,18 +430,6 @@ def list_findings_by_type(db: Session, case: Case, finding_type: str,
 
 
 # ------------------------------------------------------------------ P2-B
-
-def _entity_ref(e: Entity) -> dict:
-    return {"id": e.id, "entity_type": e.entity_type,
-            "canonical_name": e.canonical_name}
-
-
-def _document_names(db: Session, doc_ids: list[int]) -> dict[int, str]:
-    if not doc_ids:
-        return {}
-    rows = db.scalars(select(Document).where(Document.id.in_(doc_ids))).all()
-    return {d.id: d.filename for d in rows}
-
 
 def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
     """Phase 2 (work item B): resolve a finding to its full evidence chain.
@@ -541,7 +507,7 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
     doc_ids |= {m for m in
                 ((r.meta or {}).get("source_document_id")
                  for r in rels.values()) if m}
-    doc_names = _document_names(db, sorted(doc_ids))
+    doc_names = filenames(db, sorted(doc_ids))
 
     loc_ids = {c.location_id for c in
                (c for cs in claims.values() for c in cs)
@@ -551,7 +517,7 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
                       Location.id.in_(sorted(loc_ids)))).all()}
                  if loc_ids else {})
 
-    chain_entities = [_entity_ref(entities[i]) for i in entity_ids
+    chain_entities = [entity_ref(entities[i]) for i in entity_ids
                       if i in entities]
     chain_rels = []
     for i in rel_ids:
@@ -564,9 +530,9 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
             "id": r.id,
             "relationship_type": r.relationship_type,
             "confidence": r.confidence,
-            "source": (_entity_ref(ent_map[r.source_entity_id])
+            "source": (entity_ref(ent_map[r.source_entity_id])
                        if r.source_entity_id in ent_map else None),
-            "target": (_entity_ref(ent_map[r.target_entity_id])
+            "target": (entity_ref(ent_map[r.target_entity_id])
                        if r.target_entity_id in ent_map else None),
             "provenance": {
                 "document_id": prov_doc,
@@ -590,7 +556,7 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
                 "id": c.id,
                 "predicate": c.predicate,
                 "object_value": c.object_value,
-                "object_entity": (_entity_ref(obj) if obj else None),
+                "object_entity": (entity_ref(obj) if obj else None),
                 "event_time": (c.event_time.isoformat()
                                if c.event_time else None),
                 "original_text": c.original_text,
@@ -615,7 +581,7 @@ def finding_evidence_chain(db: Session, case: Case, finding_id: int) -> dict:
             "chain in the current data")
 
     return {
-        "finding": _finding_payload(f, version),
+        "finding": finding_payload(f, version),
         "current_graph_version": version,
         "evidence_chain": {
             "complete": complete,

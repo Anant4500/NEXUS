@@ -174,6 +174,21 @@ def load_stage4_data(db: Session, case_id: int) -> Stage4Data:
     return d
 
 
+def coverage(d: Stage4Data) -> dict:
+    """How much of the case can be put on the timeline and on the map."""
+    return {
+        "timeline": {
+            "events_total": len(d.events),
+            "events_with_timestamp": len(d.dated_events),
+            "events_without_timestamp": len(d.events) - len(d.dated_events),
+        },
+        "geospatial": {
+            "locations_total": len(d.locations),
+            "locations_with_coords": sum(1 for l in d.locations if l.latitude is not None),
+        },
+    }
+
+
 def _phone_places(db: Session, d: Stage4Data, rels: list[Relationship]) -> dict[int, list[EventRecord]]:
     """Every accepted record of a phone at a place, as a copy of the timeline
     event of that day and place, with the time of the record itself."""

@@ -104,6 +104,11 @@ def counts(db: Session, case_ids: list[int]) -> dict[int, dict[str, int]]:
     return out
 
 
+def count_rows(db: Session, model, *where) -> int:
+    """How many rows there are. The database counts; nothing is loaded."""
+    return db.scalar(select(func.count()).select_from(model).where(*where))
+
+
 def latest_event_times(db: Session, case_ids: list[int]) -> dict[int, datetime]:
     return dict(db.execute(select(TimelineEvent.case_id, func.max(TimelineEvent.timestamp)).where(
         TimelineEvent.case_id.in_(case_ids), TimelineEvent.timestamp.is_not(None)).group_by(TimelineEvent.case_id)).all())
@@ -153,6 +158,12 @@ def documents(db: Session, case: Case) -> list[Document]:
 
 def entities(db: Session, case: Case) -> list[Entity]:
     return sorted(case.entities, key=lambda e: (e.entity_type, e.canonical_name.lower()))
+
+
+def entity_ref(entity: Entity) -> dict:
+    """The few words that name an entity inside another answer."""
+    return {"id": entity.id, "entity_type": entity.entity_type,
+            "canonical_name": entity.canonical_name}
 
 
 def entity_degrees(case: Case) -> dict[int, int]:
