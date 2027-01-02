@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +20,7 @@ from .core import logging as nexus_logging
 from .core.config import get_settings
 from .core.database import db_ready, init_database
 from .core.errors import register_error_handlers
+from .core.guard import SizeLimit, from_another_website, refusal
 
 # Phase 1: honour LOG_FORMAT=json for structured (shipper-friendly) logs.
 nexus_logging.setup_logging(json_output=(get_settings().log_format == "json"))
@@ -38,19 +40,17 @@ app = FastAPI(title="NEXUS", description="Investigation intelligence platform",
 
 
 def _cors_origins() -> list[str]:
-    """CORS allow-list from settings (comma-separated CORS_ORIGINS).
+    """Other websites that may use the API: those in CORS_ORIGINS, else none.
 
-    Development (empty value): permissive, so the Vite dev server works
-    out of the box. Production: an empty value means NO cross-origin
-    access — explicit origins must be listed.
+    The web app needs no entry, also not during development, where Vite
+    passes its requests on. "*" is not accepted: together with the sign-in
+    cookie it would let every page read the cases.
     """
-    settings = get_settings()
-    raw = (settings.cors_origins or "").strip()
-    if not raw:
-        return ["*"] if settings.app_env != "production" else []
-    return [o.strip() for o in raw.split(",") if o.strip()]
+    return [o for o in (x.strip() for x in get_settings().cors_origins.split(",")) if o and o != "*"]
 
 
+# Added first, so it is the innermost: its refusals get the headers below too.
+app.add_middleware(SizeLimit, upload_mb=get_settings().max_upload_mb)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
@@ -71,7 +71,10 @@ def _security_headers_middleware():
     csp = settings.content_security_policy
 
     async def middleware(request, call_next):
-        response = await call_next(request)
+        if from_another_website(request, _cors_origins()):
+            response = refusal(403, "OTHER_WEBSITE", "Another website tried to change something in NEXUS. That is not allowed.")
+        else:
+            response = await call_next(request)
         if csp:
             response.headers["Content-Security-Policy"] = csp
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -79,6 +82,8 @@ def _security_headers_middleware():
         response.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+            # other pages cannot show a scan of a case as a picture of theirs
+            response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         if settings.app_env == "production":
             response.headers["Strict-Transport-Security"] = (
                 "max-age=31536000; includeSubDomains")
@@ -99,7 +104,9 @@ def _request_id_middleware():
     """
 
     async def middleware(request, call_next):
-        rid = request.headers.get("x-request-id") or nexus_logging.new_request_id()
+        rid = request.headers.get("x-request-id") or ""
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", rid):  # it is written into the log
+            rid = nexus_logging.new_request_id()
         token = nexus_logging.set_request_context(rid)
         try:
             response = await call_next(request)

@@ -114,9 +114,8 @@ class Settings(BaseSettings):
     worker_stuck_timeout_minutes: int = 15  # honest failure for a dead pipeline
 
     # -- security (phase 1) ------------------------------------------------------
-    # Comma-separated allowed CORS origins. Empty in development => the
-    # current permissive behaviour; in production an empty value means NO
-    # cross-origin access (explicit origins must be listed).
+    # Other websites that may use the API, separated by commas. Empty => none.
+    # NEXUS itself never needs an entry.
     cors_origins: str = ""
     # When set, served as the Content-Security-Policy response header.
     security_csp: str = (

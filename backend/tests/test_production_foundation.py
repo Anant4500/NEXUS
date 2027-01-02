@@ -571,8 +571,8 @@ def test_env_example_has_no_real_credentials():
 
 
 def test_cors_config_driven(monkeypatch):
-    """CORS_ORIGINS is honoured (dev: empty => permissive; explicit list
-    => only those origins)."""
+    """CORS_ORIGINS is honoured: only the listed origins, and none when the
+    list is empty, wherever NEXUS runs."""
     from app.main import _cors_origins
     from app.core.config import get_settings
 
@@ -582,14 +582,14 @@ def test_cors_config_driven(monkeypatch):
         assert _cors_origins() == ["https://a.example", "https://b.example"]
     finally:
         get_settings.cache_clear()
-    # production with an empty list => no cross-origin access
-    monkeypatch.setenv("CORS_ORIGINS", "")
-    monkeypatch.setenv("APP_ENV", "production")
-    get_settings.cache_clear()
     try:
-        assert _cors_origins() == []
+        for origins in ("", "*"):
+            for env in ("production", "staging", "development"):
+                monkeypatch.setenv("CORS_ORIGINS", origins)
+                monkeypatch.setenv("APP_ENV", env)
+                get_settings.cache_clear()
+                assert _cors_origins() == []
     finally:
-        monkeypatch.setenv("APP_ENV", "development")
         get_settings.cache_clear()
 
 

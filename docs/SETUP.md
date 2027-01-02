@@ -102,7 +102,7 @@ NEXUS works without any settings. To change one, copy `backend/.env.example` to 
 | `STORAGE_BACKEND`, `STORAGE_ROOT`, `S3_…` | a folder | Keeping the files in an S3-compatible store. Use a private one |
 | `WORKER_ENABLED`, `WORKER_…` | on | Reading files in the background |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | OpenStreetMap | The streets behind the pins, see below |
-| `CORS_ORIGINS`, `SECURITY_CSP` | strict when live | Which other websites may use NEXUS. Normally none |
+| `CORS_ORIGINS`, `SECURITY_CSP` | none, strict | Which other websites may use NEXUS. Normally none |
 | `LOG_FORMAT` | `text` | `json` for log collectors |
 | `APP_ENV` | `development` | `production` on the live site |
 | `LLM_…`, `GEMINI_…` | off | Use an outside AI model, see below |
