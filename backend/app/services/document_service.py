@@ -132,6 +132,8 @@ def delete_document(db: Session, doc: Document, current: CurrentUser) -> None:
     document id. Evidence rows survive with document_id set to NULL.
     """
     from ..core.storage import delete_file
+    from . import case_state_machine as sm
+    sm.require_open(db, doc.case)
     delete_file(doc.storage_path)
     doc_id = doc.id
     case_id = doc.case_id
@@ -546,7 +548,10 @@ def set_columns(db: Session, doc: Document, current: CurrentUser, choice: dict[i
     items found so far are replaced. The caller queues the processing."""
     from .table_columns import REPEATABLE, ROLES
 
+    from . import case_state_machine as sm
+
     db.execute(select(Case.id).where(Case.id == doc.case_id).with_for_update())
+    sm.require_open(db, doc.case)
     db.refresh(doc)
     if reason := columns_locked(db, doc):
         raise ApiError("COLUMNS_LOCKED", reason, 409)
@@ -635,9 +640,14 @@ def _decide(db: Session, current: CurrentUser, row, status: str,
     which the database lets only one of them win. The case row is locked
     first, so confirmations in a case happen one after another and cannot
     each create the same entity.
+
+    In a closed case nothing is decided any more.
     """
+    from . import case_state_machine as sm
+
     model = type(row)
     db.execute(select(Case.id).where(Case.id == row.case_id).with_for_update())
+    sm.require_open(db, db.get(Case, row.case_id))
     won = db.execute(update(model).where(model.id == row.id, model.status.in_(open_statuses))
                      .values(status=status, decision_by=current.user.id,
                              decided_at=datetime.now(timezone.utc), **extra)).rowcount

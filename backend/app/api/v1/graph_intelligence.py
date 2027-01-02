@@ -27,6 +27,7 @@ from ...schemas.v1 import (GraphAnalysisOut, GraphBridgesOut, GraphClustersOut,
                            GraphCrossCaseOut, GraphFindingOut, GraphFindingsOut,
                            GraphMetricsOut, GraphPathsOut, ReviewDecision)
 from ...security.rbac import CurrentUser, get_current_user, require_roles
+from ...services import case_state_machine
 from ...services.graph_intelligence import endpoints as gp
 from ...services.graph_intelligence.finding_service import (
     apply_review, list_findings, require_finding, run_analysis)
@@ -43,6 +44,7 @@ def analyze_case_graph(case_id: int,
                        db: Session = Depends(get_db_checked),
                        current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     case = require_case_access(db, case_id, current)
+    case_state_machine.require_open(db, case)
     out = run_analysis(db, case, current)
     from ...services.case_analysis import analysis_block
     out["analysis"] = analysis_block(db, case)

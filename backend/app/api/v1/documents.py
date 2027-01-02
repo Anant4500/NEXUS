@@ -34,7 +34,7 @@ from ...schemas.v1 import (ColumnRoleOut, ColumnsIn, DocumentDetailOut, Document
                            RelationshipCandidateOut, ReviewDecision, SheetOut, TableRowOut)
 from ...security.rbac import CurrentUser, get_current_user, require_roles
 from ...services import document_service
-from ...services import case_access
+from ...services import case_access, case_state_machine
 from ...services.auth_service import record_audit
 from .deps import get_db_checked
 
@@ -175,6 +175,7 @@ def process_document(document_id: int,
                      db: Session = Depends(get_db_checked),
                      current: CurrentUser = Depends(require_roles("INVESTIGATOR"))):
     doc = case_access.require_document_access(db, document_id, current)
+    case_state_machine.require_open(db, doc.case)
     if doc.processing_status == "PROCESSED":
         from ...core.errors import ApiError
 
