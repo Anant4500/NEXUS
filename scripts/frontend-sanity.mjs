@@ -80,6 +80,9 @@ const {
   InvestigationGapsPanel, GapsBody, PatternsBody,
 } = await load('/src/components/cases/InvestigationPanels.jsx');
 const { ReportsBody } = await load('/src/components/cases/ReportsPanel.jsx');
+const { ChainList } = await load('/src/components/cases/FindingEvidenceChain.jsx');
+const { EvidenceRegister } = await load('/src/pages/cases/CaseEvidencePage.jsx');
+const { OriginalFile } = await load('/src/pages/cases/DocumentReviewPage.jsx');
 const { NotedRecords } = await load('/src/pages/cases/CaseRecordPages.jsx');
 const { AlertsList } = await load('/src/components/layout/AlertsBell.jsx');
 const { AlertSettings } = await load('/src/components/account/AlertSettings.jsx');
@@ -277,6 +280,10 @@ const wrap = (node) =>
       h(ToastProvider, null,
         h(MemoryRouter, { initialEntries: ['/cases'] }, node))));
 
+// What the server sends for a case without results, analysed or not.
+const NOTHING_FOUND = { loading: false, error: null, insufficient: false, onRetry: noop, onHighlight: noop, onToast: noop, onChanged: noop, onAct: noop,
+  data: { current_findings: [], stale_findings: [], hypotheses: [] } };
+
 const cases = [
   ['HomePage (public)', h(wrap, h(HomePage))],
   ['LoginPage (public)', h(AuthProvider, null, h(wrap, h(LoginPage)))],
@@ -327,6 +334,15 @@ const cases = [
   ['Geospatial intelligence (results + observations)', h(wrap, h(GeospatialBody, { loading: false, data: SAMPLE_GEO, error: null, onRetry: noop, analyzed: true, insufficient: false }))],
   ['Geospatial (insufficient location data)', h(wrap, h(GeospatialBody, { loading: false, data: SAMPLE_GEO_INSUFFICIENT, error: null, onRetry: noop, analyzed: true, insufficient: false }))],
   ['Investigation gaps (render)', h(wrap, h(GapsBody, { loading: false, data: { current_findings: [SAMPLE_GAP_FINDING], stale_findings: [] }, error: null, onRetry: noop, analyzed: true, insufficient: false, onHighlight: noop, onToast: noop, onChanged: noop }))],
+  ['Investigation gaps (none found)', h(wrap, h(GapsBody, { ...NOTHING_FOUND, analyzed: true })), 'No investigation gaps detected'],
+  ...[['Contradictions', ContradictionsBody], ['Hypotheses', HypothesesBody], ['Gaps', GapsBody]].map(([name, Body]) => (
+    [`${name} (case was never analysed)`, h(wrap, h(Body, { ...NOTHING_FOUND, analyzed: false })), 'Not analyzed yet'])),
+  ['Evidence behind a finding (statements)', h(wrap, h(ChainList, { icon: () => null, kind: 'evidence', caseId: 1, rows: [{ id: 5, evidence_type: 'statement', document: 'note.txt', document_id: 2, claims: [
+    { id: 1, predicate: 'was_at', subject_entity: { canonical_name: 'Ravi Test' }, object_entity: { canonical_name: 'Pune' }, event_time: '2026-07-03T10:30:00+00:00' }] }] })), 'Ravi Test was at Pune'],
+  ['Original file (uploaded)', h(OriginalFile, { doc: { id: 2, case_id: 1, file_hash: 'ab12' } }), 'href="/api/v1/cases/1/documents/2/download"'],
+  ['Original file (demonstration document)', h(OriginalFile, { doc: { id: 1, case_id: 1, file_hash: null } }), 'There is no original file'],
+  ['Evidence of one entity (none linked)', h(wrap, h(EvidenceRegister, { items: [{ id: 1, evidence_type: 'fir', description: 'About someone else' }], ofEntity: { ids: new Set() } })), 'No evidence is linked to this entity'],
+  ['Evidence of one entity (only its own)', h(wrap, h(EvidenceRegister, { items: [{ id: 1, evidence_type: 'fir', description: 'About someone else' }, { id: 2, evidence_type: 'fir', description: 'About this one' }], ofEntity: { ids: new Set([2]) } })), '1–1</span> of <span class="font-medium text-navy-600">1</span>'],
   ['Suspicious patterns (render)', h(wrap, h(PatternsBody, { loading: false, data: { current_findings: [{ ...SAMPLE_GAP_FINDING, finding_type: 'SUSPICIOUS_PATTERN', details: { pattern_type: 'MONEY_CIRCLE', severity: 'HIGH' } }] }, error: null, onRetry: noop, analyzed: true, onHighlight: noop, onToast: noop, onChanged: noop }))],
   ['Alerts (list)', h(wrap, h(AlertsList, { fresh: new Set([7]), data: { unread: 1, off: [], items: [{ id: 7, kind: 'files', title: '3 files are ready to review', detail: 'From Asha Kulkarni. 21 items found.', link: '/cases/1/review', case_number: 'CASE-2026-022', case_title: 'Swargate', at: '2026-12-25T10:00:00Z', unread: true }, { id: 5, kind: 'team', title: 'Asha Kulkarni took you off the team', detail: '', link: null, case_number: 'CASE-2026-023', case_title: null, at: '2026-12-24T10:00:00Z', unread: false }] } }))],
   ['Alerts (nothing new)', h(wrap, h(AlertsList, { data: { unread: 0, off: [], items: [] } }))],
@@ -347,10 +363,11 @@ const cases = [
 ];
 
 let failed = 0;
-for (const [name, node] of cases) {
+for (const [name, node, words] of cases) {
   try {
     const html = renderToStaticMarkup(node);
     if (!html || html.length < 40) throw new Error('suspiciously small output');
+    if (words && !html.includes(words)) throw new Error(`does not say "${words}"`);
     console.log(`  ok   ${name} (${html.length} chars)`);
   } catch (err) {
     failed += 1;

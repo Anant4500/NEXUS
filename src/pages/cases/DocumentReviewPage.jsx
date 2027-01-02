@@ -44,6 +44,17 @@ function provenanceText(loc) {
  * Acceptance is the only path that writes to the confirmed case data;
  * every decision is explicit and audited by the backend.
  */
+/** The documents of the demonstration cases are only described: they have no
+ *  file, and so no fingerprint of one. */
+export function OriginalFile({ doc }) {
+  if (!doc.file_hash) return <span className="text-[12px] text-navy-400">There is no original file</span>;
+  return (
+    <a href={documentService.originalUrl(doc.case_id, doc.id)} target="_blank" rel="noreferrer" className="text-[12px] font-medium text-accent hover:underline">
+      Open the original file
+    </a>
+  );
+}
+
 export function DocumentReviewPage() {
   const { caseId, documentId } = useParams();
   const navigate = useNavigate();
@@ -210,9 +221,7 @@ export function DocumentReviewPage() {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="font-display text-[22px] leading-tight text-navy-900">{doc.filename}</h1>
         <Badge variant="success" dot>processed</Badge>
-        <a href={original} target="_blank" rel="noreferrer" className="text-[12px] font-medium text-accent hover:underline">
-          Open the original file
-        </a>
+        <OriginalFile doc={doc} />
         <span className="figure text-[11px] text-navy-400">
           {summary.entities} candidates · {summary.relationships} link proposals
           {summary.pending > 0 && <span className="text-amber-600"> · {summary.pending} awaiting review</span>}

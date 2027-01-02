@@ -5,11 +5,20 @@ import { Badge } from '@/components/ui/Badge';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { investigationService } from '@/services/v1';
-import { words } from '@/lib/utils';
+import { formatEvidenceTime, words } from '@/lib/utils';
 
 /** "50100... —TRANSFERRED_TO— 50100... (from x.csv): 1 transfer; row 2" -> "row 2" */
 function whereInFile(description) {
   return description?.match(/(?:rows?|lines?|page|sheet) [\d][^;]*$/i)?.[0] || '';
+}
+
+/** "Ravi Kumar was at Pune · 03 Jul 2026 · 10:30 am" */
+function statement(claim) {
+  const what = [
+    claim.subject_entity?.canonical_name || '?', words(claim.predicate),
+    claim.object_entity?.canonical_name || claim.object_value || claim.location,
+  ].filter(Boolean).join(' ');
+  return claim.event_time ? `${what} · ${formatEvidenceTime(claim.event_time)}` : what;
 }
 
 const ROWS = {
@@ -22,17 +31,18 @@ const ROWS = {
     label: v.document || words(v.evidence_type),
     to: v.document_id,
     detail: whereInFile(v.description),
+    statements: v.claims,
   }),
 };
 
-function ChainList({ icon: Icon, kind, rows, emptyNote, caseId }) {
+export function ChainList({ icon: Icon, kind, rows, emptyNote, caseId }) {
   if (!rows || rows.length === 0) {
     return <p className="px-3 py-2 text-[11.5px] italic text-navy-400">{emptyNote}</p>;
   }
   return (
     <ul className="divide-y divide-line-soft">
       {rows.map((row) => {
-        const { label, detail, to } = ROWS[kind](row);
+        const { label, detail, to, statements } = ROWS[kind](row);
         return (
           <li key={row.id} className="flex gap-2 px-3 py-1.5">
             <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy-300" aria-hidden />
@@ -43,6 +53,9 @@ function ChainList({ icon: Icon, kind, rows, emptyNote, caseId }) {
                 <span className="font-medium">{label}</span>
               )}
               {detail && <span className="block text-[11px] text-navy-400">{detail}</span>}
+              {statements?.map((c) => (
+                <span key={c.id} className="block text-[11px] text-navy-500">{statement(c)}</span>
+              ))}
             </span>
           </li>
         );
