@@ -15,6 +15,10 @@ export default defineConfig({
     host: 'localhost',
     port: 5173,
     strictPort: true,
+    // Vite otherwise hands out every file of the project to whoever asks, and
+    // the cases with all evidence are in backend/local_data.
+    fs: { allow: ['src', 'public', 'node_modules', 'index.html', 'package.json'] },
+    cors: false,
     proxy: {
       // Platform API (FastAPI, see backend/): auth, cases, copilot — all
       // under /api/v1 on the backend, proxied straight through.

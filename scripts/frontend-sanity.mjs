@@ -11,6 +11,7 @@
  *
  * Run: npm run check:pages
  */
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -375,9 +376,37 @@ for (const [name, node, words] of cases) {
   }
 }
 
-await SERVER.close();
+// The development server must hand out the web app and nothing else: the cases
+// with all their evidence lie in the same project folder.
+{
+  // a port and a cache of its own, because NEXUS may be running
+  const dev = await createServer({ logLevel: 'silent', cacheDir: 'node_modules/.vite-check', server: { port: 5391, strictPort: false } });
+  await dev.listen();
+  const base = dev.resolvedUrls.local[0].replace(/\/$/, '');
+  const root = process.cwd().replaceAll('\\', '/');
+  const get = async (path) => (await fetch(base + path)).text();
+  const no = (what) => {
+    failed += 1;
+    console.error(`  FAIL the development server ${what}`);
+  };
+  for (const file of ['backend/requirements.txt', 'backend/app/main.py', 'Dockerfile', 'data/generator.py']) {
+    const start = (await readFile(file, 'utf8')).slice(0, 40);
+    const ways = [`/${file}`, `/${file.toUpperCase()}`, `/${file}?raw`, `/${file}?url`, `/${file}::$DATA`, `/@fs/${root}/${file}`, `/src/%2e%2e/${file}`];
+    for (const path of ways) {
+      const said = await get(path);
+      if (said.includes(start) || said.includes(JSON.stringify(start).slice(1, -1))) no(`hands out ${path}`);
+    }
+  }
+  const needed = [['/', 'id="root"'], ['/cases/1', 'id="root"'], ['/src/main.jsx', 'createRoot'], ['/theme.js', 'data-theme'],
+    ['/src/lib/constants.js', 'package.json'], ['/package.json?import', 'version']];
+  for (const [path, words] of needed) if (!(await get(path)).includes(words)) no(`does not send ${path}`);
+  const other = await fetch(`${base}/src/main.jsx`, { headers: { Origin: 'http://localhost:9999' } });
+  if (other.headers.get('access-control-allow-origin')) no('may be read by other web pages');
+}
+
 if (failed) {
   console.error(`\n${failed} page render(s) failed.`);
   process.exit(1);
 }
 console.log(`\nAll ${cases.length} pages rendered.`);
+process.exit(0); // the development server would take its time
