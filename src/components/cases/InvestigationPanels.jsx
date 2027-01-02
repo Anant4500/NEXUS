@@ -214,10 +214,7 @@ export function ContradictionsBody({ loading, data, error, onRetry, analyzed, in
         <FindingList findings={data.current_findings} scroll
           onHighlight={onHighlight} onToast={onToast} onChanged={onChanged} />
       )}
-      {data && data.current_findings.length === 0 && (
-        <EmptyState icon={Scale} title="No potential contradictions detected"
-          description="The confirmed records contain no detected inconsistencies above the documented rules. This is a statement about the current confirmed data, not about the case." compact />
-      )}
+      {data && data.current_findings.length === 0 && empty}
       {data && data.stale_findings.length > 0 && (
         <details className="border-t border-line-soft px-4 py-2.5">
           <summary className="cursor-pointer text-[12px] font-medium text-navy-500">
@@ -365,10 +362,7 @@ export function HypothesesBody({ loading, data, error, onRetry, analyzed, insuff
   );
   return (
     <PanelBody loading={loading} data={data} error={error} onRetry={onRetry} empty={empty}>
-      {data && data.hypotheses.length === 0 && (
-        <EmptyState icon={GitBranch} title="No hypotheses yet"
-          description="The analysis ran and produced no competing hypotheses (no contradictions or indirect person pairs above the documented thresholds). You can still record your own below." compact />
-      )}
+      {data && data.hypotheses.length === 0 && empty}
       {data && data.hypotheses.length > 0 && (
         <ul className="max-h-[420px] divide-y divide-line-soft overflow-y-auto">
           {data.hypotheses.map((h) => (
@@ -789,6 +783,7 @@ export function GapsBody({ loading, data, error, onRetry, analyzed, insufficient
         <FindingList findings={data.current_findings} scroll
           onHighlight={onHighlight} onToast={onToast} onChanged={onChanged} />
       )}
+      {data && data.current_findings.length === 0 && empty}
     </PanelBody>
   );
 }
