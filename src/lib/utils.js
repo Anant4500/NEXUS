@@ -13,11 +13,6 @@ export function formatDate(value) {
   return dateFmt.format(new Date(value));
 }
 
-export function formatTime(value) {
-  if (!value) return '—';
-  return timeFmt.format(new Date(value));
-}
-
 export function formatDateTime(value) {
   if (!value) return '—';
   const d = new Date(value);

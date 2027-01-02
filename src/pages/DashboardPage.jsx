@@ -6,19 +6,11 @@ import {
   Database,
   Server,
   FolderOpen,
-  Share2,
-  AlertTriangle,
-  HelpCircle,
-  Clock,
-  Sparkles,
-  Layers,
-  FileText,
   Activity,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Avatar } from '@/components/ui/Avatar';
 import { buttonClasses } from '@/components/ui/Button';
 import { StatCard } from '@/components/cards/StatCard';
 import { Table, THead, TBody, Tr, Th } from '@/components/ui/Table';
@@ -28,7 +20,6 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
 import { caseService } from '@/services/v1';
 import { client } from '@/services/v1/client';
-import { APP_NAME } from '@/lib/constants';
 import { useAuth } from '@/context/AuthContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatDate, timeAgo } from '@/lib/utils';

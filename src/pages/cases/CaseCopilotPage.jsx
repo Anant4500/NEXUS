@@ -3,7 +3,7 @@ import { many } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 import {
   ArrowUp, Bot, ExternalLink, FileText, GitBranch, Info, Lightbulb,
-  ListChecks, MapPin, Network, Search, ShieldCheck, Sparkles, Timer,
+  ListChecks, MapPin, Network, ShieldCheck, Sparkles, Timer,
   User, X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';

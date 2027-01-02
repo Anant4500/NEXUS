@@ -5,6 +5,7 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { DataTable } from '@/components/tables/DataTable';
 import { useCnaResource } from '@/hooks/useCnaResource';
+import { useEntityName } from '@/hooks/useEntityName';
 import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
 import { Input } from '@/components/ui/Input';
@@ -36,12 +37,7 @@ export function CaseTimelinePage() {
     () => caseService.listEntities(c.id),
     [c.id]
   );
-  const entityName = useMemo(
-    () => (entityFilter
-      ? entities?.find((e) => String(e.id) === entityFilter)?.canonical_name || null
-      : null),
-    [entityFilter, entities]
-  );
+  const entityName = useEntityName(entities, entityFilter);
 
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');

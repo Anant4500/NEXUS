@@ -28,7 +28,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Spinner } from '@/components/ui/LoadingState';
+import { PanelLoading } from '@/components/ui/LoadingState';
 import { EditOnly } from './EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useToast } from '@/context/ToastContext';
@@ -47,13 +47,6 @@ export const INVESTIGATION_STATE_META = {
   error: { label: 'Error', variant: 'danger' },
 };
 
-export const CONTRADICTION_TYPE_META = {
-  TIMELINE_CONTRADICTION: { label: 'Timeline', variant: 'danger' },
-  LOCATION_CONTRADICTION: { label: 'Location', variant: 'danger' },
-  RELATIONSHIP_CONTRADICTION: { label: 'Relationship', variant: 'warning' },
-  EVIDENCE_CONTRADICTION: { label: 'Evidence', variant: 'warning' },
-};
-
 export const TIMELINE_TYPE_META = {
   EVENT_OVERLAP: { label: 'Overlap', variant: 'info' },
   TEMPORAL_PROXIMITY: { label: 'Proximity', variant: 'teal' },
@@ -65,13 +58,6 @@ export const GEO_TYPE_META = {
   CO_LOCATION: { label: 'Co-location', variant: 'teal' },
   LOCATION_PROXIMITY: { label: 'Proximity', variant: 'info' },
   LOCATION_SEQUENCE: { label: 'Sequence', variant: 'neutral' },
-};
-
-export const GAP_TYPE_META = {
-  EVIDENCE_GAP: { label: 'Evidence gap', variant: 'warning' },
-  RELATIONSHIP_GAP: { label: 'Relationship gap', variant: 'info' },
-  TIMELINE_GAP: { label: 'Timeline gap', variant: 'neutral' },
-  IDENTITY_GAP: { label: 'Identity gap', variant: 'danger' },
 };
 
 export const CONFIDENCE_BAND_META = {
@@ -108,17 +94,29 @@ export function ScoreBar({ score }) {
  */
 export function PanelBody({ loading, data, error, onRetry, empty, children }) {
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-navy-400">
-        <Spinner className="h-4 w-4" /> Loading…
-      </div>
-    );
+    return <PanelLoading />;
   }
   if (error && !data) {
     return <ErrorState title="Could not load analysis" description={error.message} onRetry={onRetry} compact />;
   }
   if (!data) return empty;
   return children;
+}
+
+/** Findings of the investigation analysis, each one to review or dismiss. */
+function FindingList({ findings, scroll = false, onHighlight, onToast, onChanged }) {
+  return (
+    <ul className={`${scroll ? 'max-h-[380px] ' : ''}divide-y divide-line-soft${scroll ? ' overflow-y-auto' : ''}`}>
+      {findings.map((f) => (
+        <FindingRow key={f.id} finding={f}
+          onHighlight={onHighlight}
+          onToast={onToast}
+          onChanged={onChanged}
+          reviewFn={investigationService.reviewInvestigationFinding}
+          dismissFn={investigationService.dismissInvestigationFinding} />
+      ))}
+    </ul>
+  );
 }
 
 // ================================================== 1. status & run panel
@@ -161,7 +159,7 @@ export function StatusBody({ loading, error, data, analyzing, onRun }) {
 export function InvestigationStatusPanel({ caseId, analyzing, onAnalyzedChange }) {
   const toast = useToast();
   const [reloadKey, setReloadKey] = useState(0);
-  const { data, error, loading, reload } = useCnaResource(
+  const { data, error, loading } = useCnaResource(
     useCallback(() => investigationService.getInvestigationStatus(caseId), [caseId, reloadKey]),
     [caseId, reloadKey]
   );
@@ -213,16 +211,8 @@ export function ContradictionsBody({ loading, data, error, onRetry, analyzed, in
   return (
     <PanelBody loading={loading} data={data} error={error} onRetry={onRetry} empty={empty}>
       {data && data.current_findings.length > 0 && (
-        <ul className="max-h-[380px] divide-y divide-line-soft overflow-y-auto">
-          {data.current_findings.map((f) => (
-            <FindingRow key={f.id} finding={f}
-              onHighlight={onHighlight}
-              onToast={onToast}
-              onChanged={onChanged}
-              reviewFn={investigationService.reviewInvestigationFinding}
-              dismissFn={investigationService.dismissInvestigationFinding} />
-          ))}
-        </ul>
+        <FindingList findings={data.current_findings} scroll
+          onHighlight={onHighlight} onToast={onToast} onChanged={onChanged} />
       )}
       {data && data.current_findings.length === 0 && (
         <EmptyState icon={Scale} title="No potential contradictions detected"
@@ -285,15 +275,8 @@ export function PatternsBody({ loading, data, error, onRetry, analyzed, onHighli
   return (
     <PanelBody loading={loading} data={data} error={error} onRetry={onRetry} empty={none}>
       {data?.current_findings.length ? (
-        <ul className="divide-y divide-line-soft">
-          {data.current_findings.map((f) => (
-            <FindingRow
-              key={f.id} finding={f} onHighlight={onHighlight} onToast={onToast} onChanged={onChanged}
-              reviewFn={investigationService.reviewInvestigationFinding}
-              dismissFn={investigationService.dismissInvestigationFinding}
-            />
-          ))}
-        </ul>
+        <FindingList findings={data.current_findings}
+          onHighlight={onHighlight} onToast={onToast} onChanged={onChanged} />
       ) : none}
     </PanelBody>
   );
@@ -803,16 +786,8 @@ export function GapsBody({ loading, data, error, onRetry, analyzed, insufficient
   return (
     <PanelBody loading={loading} data={data} error={error} onRetry={onRetry} empty={empty}>
       {data && data.current_findings.length > 0 && (
-        <ul className="max-h-[380px] divide-y divide-line-soft overflow-y-auto">
-          {data.current_findings.map((f) => (
-            <FindingRow key={f.id} finding={f}
-              onHighlight={onHighlight}
-              onToast={onToast}
-              onChanged={onChanged}
-              reviewFn={investigationService.reviewInvestigationFinding}
-              dismissFn={investigationService.dismissInvestigationFinding} />
-          ))}
-        </ul>
+        <FindingList findings={data.current_findings} scroll
+          onHighlight={onHighlight} onToast={onToast} onChanged={onChanged} />
       )}
     </PanelBody>
   );

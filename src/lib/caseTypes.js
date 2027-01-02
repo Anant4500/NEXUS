@@ -18,6 +18,18 @@ export const V1_ENTITY_TYPE_KEYS = {
   other: 'asset',
 };
 
+/** The API's entity types in words. The order is that of the graph's filter. */
+export const ENTITY_TYPE_LABEL = {
+  person: 'Person',
+  organization: 'Organization',
+  vehicle: 'Vehicle',
+  location: 'Location',
+  phone: 'Phone',
+  account: 'Account',
+  case_reference: 'Case ref',
+  other: 'Other',
+};
+
 export const V1_RELATIONSHIP_CATEGORY = {
   ASSOCIATED_WITH: 'associate',
   CONNECTED_TO: 'hierarchical',

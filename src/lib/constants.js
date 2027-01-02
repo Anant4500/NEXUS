@@ -23,13 +23,6 @@ export const ACTIVITY_TYPES = {
   report_generated: { label: 'Report', icon: 'FileText' },
 };
 
-export const PRIORITY = {
-  critical: { label: 'Critical', variant: 'danger', color: 'var(--data-rose)' },
-  high: { label: 'High', variant: 'warning', color: 'var(--data-amber)' },
-  medium: { label: 'Medium', variant: 'info', color: 'var(--data-sky)' },
-  low: { label: 'Low', variant: 'neutral', color: 'var(--data-neutral)' },
-};
-
 /* ---------------- Entities ---------------- */
 
 export const ENTITY_TYPES = {
@@ -40,17 +33,6 @@ export const ENTITY_TYPES = {
   vehicle: { label: 'Vehicle', icon: Car, color: 'var(--data-amber)' },
   address: { label: 'Place', icon: MapPin, color: 'var(--data-rose)' },
   asset: { label: 'Asset', icon: Package, color: 'var(--data-neutral)' },
-};
-
-/**
- * Identity-resolution status — the outcome of automated identity matching
- * (mock presentation until the backend resolution service exists).
- * Deliberately neutral: NEXUS never labels a person; it tracks matches.
- */
-export const ENTITY_RESOLUTION = {
-  verified: { label: 'Verified', variant: 'success', color: 'var(--data-teal)' },
-  possible_match: { label: 'Possible match', variant: 'warning', color: 'var(--data-amber)' },
-  unverified: { label: 'Unverified', variant: 'neutral', color: 'var(--ink-400)' },
 };
 
 /* ---------------- Relationships ---------------- */

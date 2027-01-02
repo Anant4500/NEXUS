@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { Waves } from 'lucide-react';
 import { useCnaResource } from '@/hooks/useCnaResource';
@@ -15,7 +15,6 @@ import { FreshnessBadge } from '@/components/cases/FreshnessBadge';
  */
 export function CaseImpactPage() {
   const { caseId } = useParams();
-  const [reloadKey, setReloadKey] = useState(0);
 
   const { data: status, loading } = useCnaResource(
     useCallback(() => investigationService.getInvestigationStatus(caseId), [caseId]),
@@ -40,7 +39,6 @@ export function CaseImpactPage() {
       </div>
       <InvestigationEvidenceImpactPanel
         caseId={caseId}
-        reloadKey={reloadKey}
         analyzed={!!status?.analyzed}
         insufficient={!!status?.insufficient}
       />

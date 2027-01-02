@@ -6,21 +6,17 @@ import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import * as authService from '@/services/authService';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useFormFields } from '@/hooks/useFormFields';
 
 const EMPTY = { name: '', email: '', password: '', confirm: '' };
 
 /** Ask for an account. It opens only after an administrator approves it. */
 export function SignupPage() {
   useDocumentTitle('Request access');
-  const [form, setForm] = useState(EMPTY);
+  const { form, field } = useFormFields(EMPTY);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-
-  const field = (key) => ({
-    value: form[key],
-    onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })),
-  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();

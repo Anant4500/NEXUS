@@ -8,7 +8,6 @@ import {
   Lightbulb,
   AlertTriangle,
   HelpCircle,
-  GitCompareArrows,
   Play,
   Loader2,
   CheckCircle2,
@@ -27,19 +26,9 @@ import { useCnaResource } from '@/hooks/useCnaResource';
 import { analysisService } from '@/services/v1';
 import { describeRun } from '@/lib/analysisRun';
 import { useCaseFile } from './CaseLayout';
+import { ENTITY_TYPE_LABEL } from '@/lib/caseTypes';
 import { formatEvidenceTime, many, words } from '@/lib/utils';
 import { EntityChip } from '@/components/cases/EntityChip';
-
-const ENTITY_TYPE_LABEL = {
-  person: 'Person',
-  organization: 'Organization',
-  vehicle: 'Vehicle',
-  location: 'Location',
-  phone: 'Phone',
-  account: 'Account',
-  case_reference: 'Case ref',
-  other: 'Other',
-};
 
 const STATE_LABEL = {
   'not-analyzed': 'Not analysed yet',

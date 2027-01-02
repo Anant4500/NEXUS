@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Spinner } from '@/components/ui/LoadingState';
+import { PanelLoading } from '@/components/ui/LoadingState';
 import { graphService } from '@/services/v1';
 import { words } from '@/lib/utils';
 
@@ -132,9 +132,7 @@ export function PathExplorer({ caseId, entities, onHighlight }) {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-navy-400">
-          <Spinner className="h-4 w-4" /> Searching confirmed paths…
-        </div>
+        <PanelLoading label="Searching confirmed paths…" />
       ) : error ? (
         <ErrorState compact title="Path search failed" description={error.message} />
       ) : !result ? (

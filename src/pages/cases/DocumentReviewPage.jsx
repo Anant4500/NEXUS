@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Check, Clock, GitMerge, Link2, Loader2,
-  RefreshCw, X,
+  AlertTriangle, ArrowLeft, Check, Clock, GitMerge, Link2, Loader2, X,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';

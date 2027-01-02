@@ -12,6 +12,7 @@ import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useCnaResource } from '@/hooks/useCnaResource';
+import { useEntityName } from '@/hooks/useEntityName';
 import { caseService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
 import { formatEvidenceTime, words } from '@/lib/utils';
@@ -56,12 +57,7 @@ export function CaseMapPage() {
     [c.id]
   );
 
-  const entityName = useMemo(
-    () => (entityFilter
-      ? entities?.find((e) => String(e.id) === entityFilter)?.canonical_name || null
-      : null),
-    [entityFilter, entities]
-  );
+  const entityName = useEntityName(entities, entityFilter);
 
   // locations reachable from this entity's dated events (entity -> events -> location)
   const entityLocationIds = useMemo(() => {

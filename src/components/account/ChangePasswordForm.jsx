@@ -2,19 +2,15 @@ import { useState } from 'react';
 import { FormNotice } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { useFormFields } from '@/hooks/useFormFields';
 import * as authService from '@/services/authService';
 
 const EMPTY = { current: '', next: '', confirm: '' };
 
 export function ChangePasswordForm({ onChanged, currentLabel = 'Current password' }) {
-  const [form, setForm] = useState(EMPTY);
+  const { form, setForm, field } = useFormFields(EMPTY);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  const field = (key) => ({
-    value: form[key],
-    onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })),
-  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();

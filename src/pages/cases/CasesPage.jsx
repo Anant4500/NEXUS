@@ -8,7 +8,6 @@ import { Input, Field } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { PageLoader } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { DataTable } from '@/components/tables/DataTable';
 import { StatusBadge, PriorityBadge } from '@/components/cases/StatusBadge';
 import { useCnaResource } from '@/hooks/useCnaResource';

@@ -18,7 +18,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Spinner } from '@/components/ui/LoadingState';
+import { PanelLoading } from '@/components/ui/LoadingState';
 import { EditOnly } from './EditOnly';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { graphService } from '@/services/v1';
@@ -179,9 +179,7 @@ export function FindingsBody({ loading, data, error, onRetry, analyzed, onHighli
   return (
     <>
       {loading && !data ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-navy-400">
-          <Spinner className="h-4 w-4" /> Loading findings…
-        </div>
+        <PanelLoading label="Loading findings…" />
       ) : error && !data ? (
         <ErrorState
           title="Could not load network findings"

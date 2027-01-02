@@ -18,6 +18,15 @@ export function PageLoader({ label = 'Loading…', full = false }) {
   );
 }
 
+/** The body of a panel while its data is on the way. */
+export function PanelLoading({ label = 'Loading…' }) {
+  return (
+    <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-navy-400">
+      <Spinner className="h-4 w-4" /> {label}
+    </div>
+  );
+}
+
 export function Skeleton({ className }) {
   return <div className={cn('animate-pulse rounded-md bg-slate-200/80', className)} aria-hidden />;
 }

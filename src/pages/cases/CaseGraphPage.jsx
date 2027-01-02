@@ -13,22 +13,11 @@ import { OriginalRows } from '@/components/cases/OriginalRows';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { caseService, graphService, analysisService } from '@/services/v1';
 import { useCaseFile } from './CaseLayout';
-import { toGraphNode, toGraphEdge, V1_RELATIONSHIP_CATEGORY } from '@/lib/caseTypes';
+import { ENTITY_TYPE_LABEL, toGraphNode, toGraphEdge, V1_RELATIONSHIP_CATEGORY } from '@/lib/caseTypes';
 import { RELATIONSHIP_TYPES, ENTITY_TYPES } from '@/lib/constants';
 import { GraphFindingsPanel } from '@/components/cases/GraphFindingsPanel';
 import { PathExplorer } from '@/components/cases/PathExplorer';
 import { BridgePanel, ClusterPanel, CrossCasePanel } from '@/components/cases/GraphIntelPanels';
-
-const ENTITY_TYPE_LABEL = {
-  person: 'Person',
-  organization: 'Organization',
-  vehicle: 'Vehicle',
-  location: 'Location',
-  phone: 'Phone',
-  account: 'Account',
-  case_reference: 'Case ref',
-  other: 'Other',
-};
 
 /** What files say about an item, without marks NEXUS makes for itself. */
 function recorded(entity) {
@@ -75,9 +64,7 @@ export function CaseGraphPage() {
   const [relFilter, setRelFilter] = useState(null);
   const [minConfidence, setMinConfidence] = useState(0);
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-
-
+  const [searchParams] = useSearchParams();
 
   // stage 4: "Show in graph" deep-link from the investigation intelligence
   // page (?highlight=1,2,3&label=…) — applied once on mount.

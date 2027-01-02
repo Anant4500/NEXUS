@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useCnaResource } from '@/hooks/useCnaResource';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useFormFields } from '@/hooks/useFormFields';
 import { userService } from '@/services/v1';
 import { formatDateTime, timeAgo } from '@/lib/utils';
 
@@ -282,13 +283,9 @@ function WaitingRow({ user, canDecide, busy, onApprove, onReject }) {
 const EMPTY = { name: '', email: '', role: 'INVESTIGATOR', officer_id: '' };
 
 function AddUserModal({ open, onClose, onCreated }) {
-  const [form, setForm] = useState(EMPTY);
+  const { form, setForm, field } = useFormFields(EMPTY);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const field = (key) => ({
-    value: form[key],
-    onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })),
-  });
 
   const close = () => {
     setForm(EMPTY);
