@@ -291,8 +291,10 @@ RE_NAMED = re.compile(
     r"\bnamed(?:ly)?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})"
     r"(?:\s+and\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}))?")
 RE_SUBJECT = re.compile(r"\bSubject\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b")
+# The limits in these patterns ({0,7}, {1,40}) are far beyond any real name.
+# Without them a long row of letters or words takes minutes to go through.
 RE_ORG = re.compile(
-    r"\b[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)*\s+"
+    r"\b[A-Z][A-Za-z]{1,40}(?:\s+[A-Z][A-Za-z]{1,40}){0,7}\s+"
     r"(?:Pvt\.?\s*Ltd\.?|Ltd\.?|LLC|Corporation|Company|Firm|Traders|Exim|"
     r"Industries|Enterprises|Group)\b")
 
@@ -305,7 +307,7 @@ RE_TEXT_VEHICLE_OWNER = re.compile(
     rf"vehicle\s+({identifiers.VEHICLE_PATTERN})\b.{{0,60}}?\b(?:of|registered to|owned by)\s+"
     r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", re.I | re.S)
 RE_TEXT_ARRIVED_VEHICLE = re.compile(
-    r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+arrived in (?:a |the )?vehicle\s+"
+    r"(?<![A-Za-z])([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+arrived in (?:a |the )?vehicle\s+"
     rf"({identifiers.VEHICLE_PATTERN})", re.I)
 RE_TEXT_TRANSFER = re.compile(
     r"transfer(?:red)?\b.{0,40}?\bfrom\s+([A-Z]{2,5}\d{4,6})\b.{0,40}?\bto\s+([A-Z]{2,5}\d{4,6})",
@@ -340,7 +342,8 @@ def split_sentences(text: str) -> list[str]:
 
 
 def _snippet(text: str, limit: int = 240) -> str:
-    text = re.sub(r"\s+", " ", text).strip()
+    # asked for every item of a line, so the rest of a long one is left alone
+    text = re.sub(r"\s+", " ", text[:limit * 20]).strip()
     return text[:limit]
 
 
@@ -369,7 +372,7 @@ def _gazetteer_hits(text: str, names: frozenset) -> list[str]:
 
 # 1-4 capitalized words (initials like "R. Kumar" allowed) — used by the
 # latin was_at claim sentence patterns on RuleBasedExtractionProvider.
-_EN_CLAIM_NAME_1_4 = r"[A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+){0,3}"
+_EN_CLAIM_NAME_1_4 = r"[A-Z][A-Za-z.]{1,40}(?:\s+[A-Z][A-Za-z.]{1,40}){0,3}"
 
 
 # ----------------------------------------------------------------- provider
@@ -1020,7 +1023,9 @@ class LLMExtractionProvider(ExtractionProvider):
         except ExtractionError:
             raise
         except Exception as exc:  # noqa: BLE001 — any failure = FAILED, honestly
-            raise ExtractionError(f"LLM extraction failed: {exc.__class__.__name__}: {exc}") from exc
+            # the text of the error can hold the address of the provider or
+            # parts of the document, and everybody on the case reads this one
+            raise ExtractionError(f"LLM extraction failed: {exc.__class__.__name__}") from exc
 
         # Stamp the real document id and force the method label.
         for e in result.entities:

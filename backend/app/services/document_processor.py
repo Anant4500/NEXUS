@@ -67,6 +67,9 @@ def extract_content(document) -> DocumentContent:
 # scan (or blank) and handed to OCR when OCR is enabled.
 _MIN_PAGE_TEXT_CHARS = 12
 
+MAX_PAGE_DOTS = 32_000_000  # a page of A1 at 200 dpi has 31 million
+MAX_SCANNED_PAGES = 300     # reading one takes seconds, and everybody else waits
+
 
 def _ocr_page(stream: io.BytesIO, page_no: int, dpi: int) -> str:
     """OCR one PDF page via the PDF rasterizer + tesseract.
@@ -113,6 +116,9 @@ def _render_pdf_page(stream: io.BytesIO, page_no: int, dpi: int) -> bytes | None
             doc = pymupdf.open(stream=stream.read())
             try:
                 page = doc.load_page(page_no - 1)
+                # A PDF may say that its page is as large as a wall.
+                inches = page.rect.width * page.rect.height / 72 ** 2
+                dpi = min(dpi, int((MAX_PAGE_DOTS / max(inches, 0.01)) ** 0.5))
                 return page.get_pixmap(dpi=dpi).tobytes("png")
             finally:
                 doc.close()
@@ -141,6 +147,10 @@ def _read_pdf(doc_id: int, stream: io.BytesIO, max_chars: int) -> DocumentConten
             ocr_meta = None
             if len(text.strip()) < _MIN_PAGE_TEXT_CHARS:
                 if settings.ocr_enabled:
+                    if ocr_pages >= MAX_SCANNED_PAGES:
+                        raise ProcessingError(
+                            f"This PDF has more than {MAX_SCANNED_PAGES} scanned pages. "
+                            "Split it into smaller files and upload those.")
                     ocr_text = _ocr_page(stream, i, settings.ocr_dpi)
                     ocr_pages += 1
                     if len(ocr_text.strip()) >= len(text.strip()):

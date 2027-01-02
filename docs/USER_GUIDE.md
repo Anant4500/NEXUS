@@ -52,7 +52,7 @@ Open the **Documents** tab and choose **Upload document**. You can pick several 
 | FIRs, statements, reports, notes | PDF, text (`.txt`) |
 | Scans and photos of documents | PNG, JPG, TIFF, and scanned PDFs |
 
-A file can have up to 25 MB and 100,000 rows. Old Excel files (`.xls`) have to be saved as `.xlsx` first. The same file is stored only once per case, whoever uploads it.
+A file can have up to 25 MB and 100,000 rows, and a PDF up to 300 scanned pages. Old Excel files (`.xls`) have to be saved as `.xlsx` first. The same file is stored only once per case, whoever uploads it.
 
 **Lists.** Column names differ from company to company, and NEXUS knows the usual ones. Numbers can be written in any way: `9822044117`, `+91 98220 44117` and `098220-44117` are the same phone. If NEXUS cannot tell what the columns mean, the file shows **Columns not recognised**. Open it, choose a meaning for each column you need, and press **Read the file again**. You can also correct columns that were read wrongly, as long as nothing from the file has been accepted or rejected.
 

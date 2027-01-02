@@ -113,6 +113,12 @@ def preferred_languages() -> str:
     return "+".join(l for l in LANGUAGES if l in installed) or "eng"
 
 
+# A page of A3 at 600 dpi has 70 million dots. A picture can claim far more in
+# a file of a few kilobytes, and unpacked it would fill the memory.
+MAX_DOTS = 80_000_000
+FORMATS = ("PNG", "JPEG", "TIFF")  # Pillow opens dozens more, with faults of their own
+
+
 def _ocr_image(img, langs: str, label: str) -> OcrResult:
     """Shared OCR core for an already-opened PIL image."""
     import pytesseract
@@ -120,7 +126,7 @@ def _ocr_image(img, langs: str, label: str) -> OcrResult:
     # modest preprocessing: greyscale and upscale small scans, which is where
     # most of the accuracy on a phone photo of a page comes from
     img = img.convert("L")
-    if min(img.size) < 1200:
+    if min(img.size) < 1200 and img.width * img.height * 4 <= MAX_DOTS:
         img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
     text = pytesseract.image_to_string(img, lang=langs, timeout=PAGE_TIMEOUT)
     data = pytesseract.image_to_data(img, lang=langs, timeout=PAGE_TIMEOUT,
@@ -146,7 +152,11 @@ def ocr_bytes(data: bytes, label: str = "memory",
     try:
         from PIL import Image
         import io
-        return _ocr_image(Image.open(io.BytesIO(data)), langs, label)
+        img = Image.open(io.BytesIO(data), formats=FORMATS)
+        if img.width * img.height > MAX_DOTS:
+            return OcrResult(label, "", 0.0, langs, "tesseract", False,
+                             f"the picture is too large ({img.width} x {img.height} dots). Save it smaller and upload it again.")
+        return _ocr_image(img, langs, label)
     except Exception as e:                                 # pragma: no cover
         return OcrResult(label, "", 0.0, langs, "tesseract", False, str(e))
 
